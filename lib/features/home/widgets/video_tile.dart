@@ -3,12 +3,13 @@ import 'package:flutter/material.dart';
 import '../data/models/search_item.dart';
 
 class VideoTile extends StatelessWidget {
-  const VideoTile({super.key, required this.item});
+  const VideoTile({super.key, required this.item, this.onTap});
   final VideoSearchItem item;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
+    final content = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -122,6 +123,9 @@ class VideoTile extends StatelessWidget {
         ],
       ),
     );
+
+    if (onTap == null) return content;
+    return InkWell(onTap: onTap, child: content);
   }
 
   String _subTitle() {

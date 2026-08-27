@@ -3,12 +3,13 @@ import 'package:flutter/material.dart';
 import '../data/models/search_item.dart';
 
 class ChannelTile extends StatelessWidget {
-  const ChannelTile({super.key, required this.item});
+  const ChannelTile({super.key, required this.item, this.onTap});
   final ChannelSearchItem item;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
+    final content = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       child: Row(
         children: [
@@ -70,5 +71,7 @@ class ChannelTile extends StatelessWidget {
         ],
       ),
     );
+    if (onTap == null) return content;
+    return InkWell(onTap: onTap, child: content);
   }
 }

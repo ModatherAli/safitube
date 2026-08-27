@@ -7,6 +7,8 @@ import 'data/models/search_item.dart';
 import 'data/youtube_explode_repository.dart';
 import 'widgets/channel_tile.dart';
 import 'widgets/video_tile.dart';
+import '../channels/channel_detail_screen.dart';
+import '../player/player_screen.dart';
 
 class SearchResultScreen extends StatelessWidget {
   const SearchResultScreen({super.key, required this.query});
@@ -74,8 +76,18 @@ class _MixedList extends StatelessWidget {
       itemBuilder: (context, index) {
         final item = items[index];
         return switch (item) {
-          VideoSearchItem() => VideoTile(item: item),
-          ChannelSearchItem() => ChannelTile(item: item),
+          VideoSearchItem() => VideoTile(
+              item: item,
+              onTap: () => Navigator.of(context).push(
+                PlayerScreen.route(item.videoId, title: item.title),
+              ),
+            ),
+          ChannelSearchItem() => ChannelTile(
+              item: item,
+              onTap: () => Navigator.of(context).push(
+                ChannelDetailScreen.route(item.channelId),
+              ),
+            ),
         };
       },
     );
