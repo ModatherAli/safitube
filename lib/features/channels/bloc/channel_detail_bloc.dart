@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../data/channel_repository.dart';
 import 'channel_detail_event.dart';
@@ -36,11 +37,13 @@ class ChannelDetailBloc extends Bloc<ChannelDetailEvent, ChannelDetailState> {
         hasMore: true,
       ));
     } on ChannelFailure catch (e) {
+      debugPrint('[ChannelDetailBloc] Requested failed for ${event.channelId}: ${e.message}');
       emit(state.copyWith(
         status: ChannelDetailStatus.failure,
         errorMessage: e.message,
       ));
     } catch (e) {
+      debugPrint('[ChannelDetailBloc] Requested error for ${event.channelId}: $e');
       emit(state.copyWith(
         status: ChannelDetailStatus.failure,
         errorMessage: e.toString(),
@@ -70,6 +73,7 @@ class ChannelDetailBloc extends Bloc<ChannelDetailEvent, ChannelDetailState> {
         hasMore: newVideos.isNotEmpty,
       ));
     } catch (e) {
+      debugPrint('[ChannelDetailBloc] NextPage failed: $e');
       emit(state.copyWith(isLoadingMore: false));
     }
   }

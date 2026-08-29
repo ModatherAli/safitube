@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../data/saved_channels_repository.dart';
@@ -27,6 +28,7 @@ class SavedChannelsBloc extends Bloc<SavedChannelsEvent, SavedChannelsState> {
         channels: channels,
       ));
     } catch (e) {
+      debugPrint('[SavedChannelsBloc] Load failed: $e');
       emit(state.copyWith(
         status: SavedChannelsStatus.failure,
         errorMessage: e.toString(),
@@ -40,10 +42,18 @@ class SavedChannelsBloc extends Bloc<SavedChannelsEvent, SavedChannelsState> {
   ) async {
     if (state.isSaved(event.channel.channelId)) return;
 
-    await _repository.save(event.channel);
-    final channels = [...state.channels, event.channel]
-      ..sort((a, b) => b.savedAt.compareTo(a.savedAt));
-    emit(state.copyWith(channels: channels));
+    try {
+      await _repository.save(event.channel);
+      final channels = [...state.channels, event.channel]
+        ..sort((a, b) => b.savedAt.compareTo(a.savedAt));
+      emit(state.copyWith(channels: channels));
+    } catch (e) {
+      debugPrint('[SavedChannelsBloc] Save failed for ${event.channel.channelId}: $e');
+      emit(state.copyWith(
+        status: SavedChannelsStatus.failure,
+        errorMessage: e.toString(),
+      ));
+    }
   }
 
   Future<void> _onRemove(
@@ -52,11 +62,19 @@ class SavedChannelsBloc extends Bloc<SavedChannelsEvent, SavedChannelsState> {
   ) async {
     if (!state.isSaved(event.channelId)) return;
 
-    await _repository.remove(event.channelId);
-    emit(state.copyWith(
-      channels: state.channels
-          .where((c) => c.channelId != event.channelId)
-          .toList(),
-    ));
+    try {
+      await _repository.remove(event.channelId);
+      emit(state.copyWith(
+        channels: state.channels
+            .where((c) => c.channelId != event.channelId)
+            .toList(),
+      ));
+    } catch (e) {
+      debugPrint('[SavedChannelsBloc] Remove failed for ${event.channelId}: $e');
+      emit(state.copyWith(
+        status: SavedChannelsStatus.failure,
+        errorMessage: e.toString(),
+      ));
+    }
   }
 }

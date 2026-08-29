@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../data/video_repository.dart';
 import 'player_event.dart';
@@ -34,11 +35,13 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
         related: related,
       ));
     } on VideoFailure catch (e) {
+      debugPrint('[PlayerBloc] Failed for ${event.videoId}: ${e.message}');
       emit(state.copyWith(
         status: PlayerStatus.failure,
         errorMessage: e.message,
       ));
     } catch (e) {
+      debugPrint('[PlayerBloc] Error for ${event.videoId}: $e');
       emit(state.copyWith(
         status: PlayerStatus.failure,
         errorMessage: e.toString(),

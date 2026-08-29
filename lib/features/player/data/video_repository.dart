@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 
 import '../../../core/youtube/youtube_client.dart';
@@ -43,6 +44,7 @@ class YoutubeExplodeVideoRepository implements VideoRepository {
         keywords: video.keywords,
       );
     } catch (e) {
+      debugPrint('[VideoRepository.getVideo] Failed for $videoId: $e');
       throw VideoFailure(e.toString());
     }
   }
@@ -65,7 +67,11 @@ class YoutubeExplodeVideoRepository implements VideoRepository {
         'No playable streams available (only DASH).',
       );
     } catch (e) {
-      if (e is VideoFailure) rethrow;
+      if (e is VideoFailure) {
+        debugPrint('[VideoRepository.getWatchUrl] Failed for $videoId: $e');
+        rethrow;
+      }
+      debugPrint('[VideoRepository.getWatchUrl] Failed for $videoId: $e');
       throw VideoFailure(e.toString());
     }
   }
@@ -78,6 +84,7 @@ class YoutubeExplodeVideoRepository implements VideoRepository {
       return related?.toList() ?? [];
     } catch (e) {
       // Non-critical: return empty
+      debugPrint('[VideoRepository.getRelatedVideos] Failed for $videoId: $e');
       return [];
     }
   }

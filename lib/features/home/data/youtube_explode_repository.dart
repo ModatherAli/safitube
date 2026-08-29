@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 
 import 'models/search_item.dart';
@@ -81,6 +82,7 @@ class YoutubeExplodeRepository implements YoutubeSearchRepository {
       return items;
     } catch (e) {
       // youtube_explode throws YoutubeExplodeException / network errors
+      debugPrint('[YoutubeExplodeRepository.search] Failed for "$query": $e');
       throw SearchFailure(e.toString());
     }
   }

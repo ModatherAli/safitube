@@ -66,6 +66,7 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget> {
       });
       WakelockPlus.enable();
     } catch (e) {
+      debugPrint('[VideoPlayerWidget] Failed to initialize: $e');
       if (!mounted) return;
       setState(() => _error = e.toString());
     }

@@ -21,9 +21,9 @@ class MyApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return BlocProvider(
-      create: (context) => SavedChannelsBloc(
-        repository: HiveSavedChannelsRepository(),
-      )..add(const SavedChannelsLoadRequested()),
+      create: (context) =>
+          SavedChannelsBloc(repository: HiveSavedChannelsRepository())
+            ..add(const SavedChannelsLoadRequested()),
       child: MaterialApp(
         title: 'SafiTube',
         debugShowCheckedModeBanner: false,

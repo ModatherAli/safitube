@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../data/youtube_explode_repository.dart';
 import '../data/youtube_search_repository.dart';
@@ -32,11 +33,13 @@ class SearchBloc extends Bloc<SearchEvent, SearchState> {
         items: items,
       ));
     } on SearchFailure catch (e) {
+      debugPrint('[SearchBloc] Search failed for "$query": ${e.message}');
       emit(state.copyWith(
         status: SearchStatus.failure,
         errorMessage: e.message,
       ));
     } catch (e) {
+      debugPrint('[SearchBloc] Search error for "$query": $e');
       emit(state.copyWith(
         status: SearchStatus.failure,
         errorMessage: e.toString(),
