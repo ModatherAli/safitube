@@ -7,8 +7,12 @@ import '../player/player_screen.dart';
 import 'bloc/channel_detail_bloc.dart';
 import 'bloc/channel_detail_event.dart';
 import 'bloc/channel_detail_state.dart';
+import 'bloc/saved_channels_bloc.dart';
+import 'bloc/saved_channels_event.dart';
+import 'bloc/saved_channels_state.dart';
 import 'data/channel_repository.dart';
 import 'data/models/channel_detail.dart';
+import 'data/models/saved_channel.dart';
 
 class ChannelDetailScreen extends StatelessWidget {
   const ChannelDetailScreen({super.key, required this.channelId});
@@ -155,6 +159,8 @@ class _ChannelDetailViewState extends State<ChannelDetailView>
                                   ],
                                 ),
                               ),
+                              const SizedBox(width: 8),
+                              _SubscribeButton(channel: detail),
                             ],
                           ),
                           if (detail.description != null && detail.description!.isNotEmpty) ...[
@@ -436,4 +442,58 @@ class _SliverTabBarDelegate extends SliverPersistentHeaderDelegate {
 
   @override
   bool shouldRebuild(covariant _SliverTabBarDelegate oldDelegate) => false;
+}
+
+class _SubscribeButton extends StatelessWidget {
+  const _SubscribeButton({required this.channel});
+  final ChannelDetail channel;
+
+  void _toggle(BuildContext context) {
+    final bloc = context.read<SavedChannelsBloc>();
+    final messenger = ScaffoldMessenger.of(context);
+    final saved = bloc.state.isSaved(channel.channelId);
+
+    if (saved) {
+      bloc.add(RemoveChannelRequested(channel.channelId));
+      messenger.showSnackBar(
+        SnackBar(content: Text('Unsubscribed from ${channel.title}')),
+      );
+    } else {
+      bloc.add(SaveChannelRequested(SavedChannel(
+        channelId: channel.channelId,
+        title: channel.title,
+        logoUrl: channel.logoUrl,
+        bannerUrl: channel.bannerUrl,
+        subscriberCount: channel.subscriberCount,
+        savedAt: DateTime.now(),
+      )));
+      messenger.showSnackBar(
+        SnackBar(content: Text('Subscribed to ${channel.title}')),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocBuilder<SavedChannelsBloc, SavedChannelsState>(
+      builder: (context, state) {
+        final saved = state.isSaved(channel.channelId);
+        return saved
+            ? FilledButton.icon(
+                onPressed: () => _toggle(context),
+                icon: const Icon(Icons.subscriptions_outlined),
+                label: const Text('Subscribed'),
+                style: FilledButton.styleFrom(
+                  foregroundColor: Colors.grey[600],
+                  backgroundColor: Colors.grey[200],
+                ),
+              )
+            : FilledButton.icon(
+                onPressed: () => _toggle(context),
+                icon: const Icon(Icons.subscriptions_rounded),
+                label: const Text('Subscribe'),
+              );
+      },
+    );
+  }
 }
