@@ -26,35 +26,40 @@ class SearchBloc extends Bloc<SearchEvent, SearchState> {
     final query = event.query.trim();
     if (query.isEmpty) return;
 
-    emit(state.copyWith(
-      status: SearchStatus.loading,
-      query: query,
-      items: const [],
-      isLoadingMore: false,
-      hasMore: true,
-      clearError: true,
-    ));
+    emit(
+      state.copyWith(
+        status: SearchStatus.loading,
+        query: query,
+        items: const [],
+        isLoadingMore: false,
+        hasMore: true,
+        clearError: true,
+      ),
+    );
 
     try {
       final items = await _repository.search(query);
-      emit(state.copyWith(
-        status: SearchStatus.success,
-        items: items,
-        hasMore: _repository.hasMore,
-        isLoadingMore: false,
-      ));
+      emit(
+        state.copyWith(
+          status: SearchStatus.success,
+          items: items,
+          hasMore: _repository.hasMore,
+          isLoadingMore: false,
+        ),
+      );
     } on SearchFailure catch (e) {
       debugPrint('[SearchBloc] Search failed for "$query": ${e.message}');
-      emit(state.copyWith(
-        status: SearchStatus.failure,
-        errorMessage: e.message,
-      ));
+      emit(
+        state.copyWith(status: SearchStatus.failure, errorMessage: e.message),
+      );
     } catch (e) {
       debugPrint('[SearchBloc] Search error for "$query": $e');
-      emit(state.copyWith(
-        status: SearchStatus.failure,
-        errorMessage: e.toString(),
-      ));
+      emit(
+        state.copyWith(
+          status: SearchStatus.failure,
+          errorMessage: e.toString(),
+        ),
+      );
     }
   }
 
@@ -70,11 +75,13 @@ class SearchBloc extends Bloc<SearchEvent, SearchState> {
 
     try {
       final newItems = await _repository.searchNextPage();
-      emit(state.copyWith(
-        items: [...state.items, ...newItems],
-        hasMore: _repository.hasMore,
-        isLoadingMore: false,
-      ));
+      emit(
+        state.copyWith(
+          items: [...state.items, ...newItems],
+          hasMore: _repository.hasMore,
+          isLoadingMore: false,
+        ),
+      );
     } catch (e) {
       debugPrint('[SearchBloc] Load more failed: $e');
       // On failure, just stop the loading spinner – keep existing items.

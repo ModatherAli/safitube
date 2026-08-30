@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../core/widgets/shimmer_loading.dart';
 import '../channels/channel_detail_screen.dart';
+import '../playlists/playlist_screen.dart';
 import '../player/player_screen.dart';
 import 'bloc/search_bloc.dart';
 import 'bloc/search_event.dart';
@@ -11,9 +12,10 @@ import 'data/models/search_item.dart';
 import 'data/search_history_store.dart';
 import 'data/youtube_explode_repository.dart';
 import 'widgets/channel_tile.dart';
+import 'widgets/playlist_tile.dart';
 import 'widgets/video_tile.dart';
 
-enum SearchFilter { all, videos, channels }
+enum SearchFilter { all, videos, channels, playlists }
 
 class SearchResultScreen extends StatelessWidget {
   const SearchResultScreen({super.key, required this.query});
@@ -152,7 +154,9 @@ class _SearchResultViewState extends State<SearchResultView> {
       itemCount: 8,
       physics: const NeverScrollableScrollPhysics(),
       itemBuilder: (context, index) {
-        return index == 0 ? const ChannelTileSkeleton() : const VideoTileSkeleton();
+        return index == 0
+            ? const ChannelTileSkeleton()
+            : const VideoTileSkeleton();
       },
     );
   }
@@ -160,12 +164,14 @@ class _SearchResultViewState extends State<SearchResultView> {
   Widget _buildSuccessContent(SearchState state) {
     final videoCount = state.items.whereType<VideoSearchItem>().length;
     final channelCount = state.items.whereType<ChannelSearchItem>().length;
+    final playlistCount = state.items.whereType<PlaylistSearchItem>().length;
 
     final filteredItems = state.items.where((item) {
       return switch (_selectedFilter) {
         SearchFilter.all => true,
         SearchFilter.videos => item is VideoSearchItem,
         SearchFilter.channels => item is ChannelSearchItem,
+        SearchFilter.playlists => item is PlaylistSearchItem,
       };
     }).toList();
 
@@ -177,6 +183,7 @@ class _SearchResultViewState extends State<SearchResultView> {
           totalCount: state.items.length,
           videoCount: videoCount,
           channelCount: channelCount,
+          playlistCount: playlistCount,
           onFilterChanged: (f) => setState(() => _selectedFilter = f),
         ),
         const Divider(height: 1),
@@ -188,7 +195,8 @@ class _SearchResultViewState extends State<SearchResultView> {
               : ListView.separated(
                   controller: _scrollController,
                   padding: const EdgeInsets.only(bottom: 20),
-                  itemCount: filteredItems.length +
+                  itemCount:
+                      filteredItems.length +
                       (state.isLoadingMore || state.hasMore ? 1 : 0),
                   separatorBuilder: (context, index) =>
                       const Divider(height: 1, indent: 16, endIndent: 16),
@@ -213,20 +221,23 @@ class _SearchResultViewState extends State<SearchResultView> {
                     final item = filteredItems[index];
                     return switch (item) {
                       VideoSearchItem() => VideoTile(
-                          item: item,
-                          onTap: () => Navigator.of(context).push(
-                            PlayerScreen.route(
-                              item.videoId,
-                              title: item.title,
-                            ),
-                          ),
+                        item: item,
+                        onTap: () => Navigator.of(context).push(
+                          PlayerScreen.route(item.videoId, title: item.title),
                         ),
+                      ),
                       ChannelSearchItem() => ChannelTile(
-                          item: item,
-                          onTap: () => Navigator.of(context).push(
-                            ChannelDetailScreen.route(item.channelId),
-                          ),
-                        ),
+                        item: item,
+                        onTap: () => Navigator.of(
+                          context,
+                        ).push(ChannelDetailScreen.route(item.channelId)),
+                      ),
+                      PlaylistSearchItem() => PlaylistTile(
+                        item: item,
+                        onTap: () => Navigator.of(
+                          context,
+                        ).push(PlaylistScreen.route(item.playlistId)),
+                      ),
                     };
                   },
                 ),
@@ -348,6 +359,7 @@ class _FilterBar extends StatelessWidget {
     required this.totalCount,
     required this.videoCount,
     required this.channelCount,
+    required this.playlistCount,
     required this.onFilterChanged,
   });
 
@@ -355,6 +367,7 @@ class _FilterBar extends StatelessWidget {
   final int totalCount;
   final int videoCount;
   final int channelCount;
+  final int playlistCount;
   final ValueChanged<SearchFilter> onFilterChanged;
 
   @override
@@ -385,12 +398,22 @@ class _FilterBar extends StatelessWidget {
             ),
             const SizedBox(width: 8),
           ],
-          if (channelCount > 0)
+          if (channelCount > 0) ...[
             _Chip(
               label: 'Channels',
               count: channelCount,
               isSelected: selectedFilter == SearchFilter.channels,
               onTap: () => onFilterChanged(SearchFilter.channels),
+              scheme: scheme,
+            ),
+            const SizedBox(width: 8),
+          ],
+          if (playlistCount > 0)
+            _Chip(
+              label: 'Playlists',
+              count: playlistCount,
+              isSelected: selectedFilter == SearchFilter.playlists,
+              onTap: () => onFilterChanged(SearchFilter.playlists),
               scheme: scheme,
             ),
         ],
@@ -436,11 +459,8 @@ class _Chip extends StatelessWidget {
               '$label  $count',
               style: TextStyle(
                 fontSize: 12.5,
-                fontWeight:
-                    isSelected ? FontWeight.w700 : FontWeight.w500,
-                color: isSelected
-                    ? scheme.onPrimary
-                    : scheme.onSurfaceVariant,
+                fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                color: isSelected ? scheme.onPrimary : scheme.onSurfaceVariant,
                 letterSpacing: 0.1,
               ),
             ),
@@ -484,19 +504,13 @@ class _EmptyView extends StatelessWidget {
             const SizedBox(height: 20),
             Text(
               'No results for "$query"',
-              style: const TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
-              ),
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 8),
             Text(
               'Try checking for typos or using different keywords.',
-              style: TextStyle(
-                color: scheme.onSurfaceVariant,
-                fontSize: 13,
-              ),
+              style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
               textAlign: TextAlign.center,
             ),
           ],
@@ -563,17 +577,13 @@ class _ErrorView extends StatelessWidget {
             const SizedBox(height: 8),
             Text(
               message,
-              style: TextStyle(
-                color: scheme.onSurfaceVariant,
-                fontSize: 13,
-              ),
+              style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 24),
             FilledButton.icon(
-              onPressed: () => context.read<SearchBloc>().add(
-                    SearchRequested(query),
-                  ),
+              onPressed: () =>
+                  context.read<SearchBloc>().add(SearchRequested(query)),
               icon: const Icon(Icons.refresh_rounded, size: 18),
               label: const Text('Try Again'),
             ),

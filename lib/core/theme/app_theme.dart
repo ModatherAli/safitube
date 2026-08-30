@@ -35,26 +35,42 @@ class AppTheme {
       brightness: brightness,
       primary: primary,
       onPrimary: Colors.white,
-      primaryContainer: isDark ? const Color(0xFF2D325A) : const Color(0xFFEEF0FE),
-      onPrimaryContainer: isDark ? const Color(0xFFD6D9FF) : const Color(0xFF33379B),
+      primaryContainer: isDark
+          ? const Color(0xFF2D325A)
+          : const Color(0xFFEEF0FE),
+      onPrimaryContainer: isDark
+          ? const Color(0xFFD6D9FF)
+          : const Color(0xFF33379B),
       secondary: isDark ? primaryLight : primaryDark,
       onSecondary: Colors.white,
       secondaryContainer: isDark ? darkContainer : lightContainer,
-      onSecondaryContainer: isDark ? const Color(0xFFD1D5E5) : const Color(0xFF2E334E),
+      onSecondaryContainer: isDark
+          ? const Color(0xFFD1D5E5)
+          : const Color(0xFF2E334E),
       surface: isDark ? darkSurface : lightSurface,
       onSurface: isDark ? const Color(0xFFEDEDF2) : const Color(0xFF171A24),
-      surfaceContainerLowest: isDark ? const Color(0xFF080A0E) : const Color(0xFFFFFFFF),
-      surfaceContainerLow: isDark ? const Color(0xFF10131B) : const Color(0xFFF5F6FA),
+      surfaceContainerLowest: isDark
+          ? const Color(0xFF080A0E)
+          : const Color(0xFFFFFFFF),
+      surfaceContainerLow: isDark
+          ? const Color(0xFF10131B)
+          : const Color(0xFFF5F6FA),
       surfaceContainer: isDark ? darkSurface : lightSurface,
       surfaceContainerHigh: isDark ? darkContainer : lightContainer,
       surfaceContainerHighest: isDark ? darkContainerHigh : lightContainerHigh,
-      onSurfaceVariant: isDark ? const Color(0xFF9AA0B8) : const Color(0xFF646B82),
+      onSurfaceVariant: isDark
+          ? const Color(0xFF9AA0B8)
+          : const Color(0xFF646B82),
       outline: isDark ? darkOutline : lightOutline,
       outlineVariant: isDark ? darkOutlineVariant : lightOutlineVariant,
       error: const Color(0xFFFF5252),
       onError: Colors.white,
-      errorContainer: isDark ? const Color(0xFF3E1C24) : const Color(0xFFFFECEF),
-      onErrorContainer: isDark ? const Color(0xFFFFB4BC) : const Color(0xFFBA1A1A),
+      errorContainer: isDark
+          ? const Color(0xFF3E1C24)
+          : const Color(0xFFFFECEF),
+      onErrorContainer: isDark
+          ? const Color(0xFFFFB4BC)
+          : const Color(0xFFBA1A1A),
     );
 
     final textTheme = TextTheme(
@@ -164,8 +180,14 @@ class AppTheme {
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: scheme.surfaceContainerHighest,
-        hintStyle: TextStyle(color: scheme.onSurfaceVariant.withValues(alpha: 0.7), fontSize: 14),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+        hintStyle: TextStyle(
+          color: scheme.onSurfaceVariant.withValues(alpha: 0.7),
+          fontSize: 14,
+        ),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 20,
+          vertical: 16,
+        ),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(24),
           borderSide: BorderSide(color: scheme.outlineVariant, width: 1),
@@ -194,8 +216,13 @@ class AppTheme {
         style: FilledButton.styleFrom(
           elevation: 0,
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+          textStyle: const TextStyle(
+            fontWeight: FontWeight.w600,
+            fontSize: 13.5,
+          ),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
@@ -203,14 +230,21 @@ class AppTheme {
           elevation: 0,
           side: BorderSide(color: scheme.outlineVariant, width: 1),
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+          textStyle: const TextStyle(
+            fontWeight: FontWeight.w600,
+            fontSize: 13.5,
+          ),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
           textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
         ),
       ),
@@ -232,7 +266,9 @@ class AppTheme {
           final selected = states.contains(WidgetState.selected);
           return IconThemeData(
             size: 22,
-            color: selected ? scheme.onPrimaryContainer : scheme.onSurfaceVariant,
+            color: selected
+                ? scheme.onPrimaryContainer
+                : scheme.onSurfaceVariant,
           );
         }),
       ),
@@ -243,8 +279,14 @@ class AppTheme {
       ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
-        backgroundColor: isDark ? const Color(0xFF262C3E) : const Color(0xFF1E2230),
-        contentTextStyle: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w500),
+        backgroundColor: isDark
+            ? const Color(0xFF262C3E)
+            : const Color(0xFF1E2230),
+        contentTextStyle: const TextStyle(
+          color: Colors.white,
+          fontSize: 13,
+          fontWeight: FontWeight.w500,
+        ),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
     );

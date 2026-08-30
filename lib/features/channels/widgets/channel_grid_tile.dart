@@ -38,10 +38,7 @@ class ChannelGridTile extends StatelessWidget {
                 height: 64,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  border: Border.all(
-                    color: scheme.outlineVariant,
-                    width: 1.5,
-                  ),
+                  border: Border.all(color: scheme.outlineVariant, width: 1.5),
                 ),
                 child: ClipOval(
                   child: CachedNetworkImage(
@@ -74,10 +71,7 @@ class ChannelGridTile extends StatelessWidget {
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
-                style: text.titleSmall?.copyWith(
-                  fontSize: 12.5,
-                  height: 1.25,
-                ),
+                style: text.titleSmall?.copyWith(fontSize: 12.5, height: 1.25),
               ),
               const SizedBox(height: 4),
 

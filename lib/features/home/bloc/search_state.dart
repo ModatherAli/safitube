@@ -46,11 +46,11 @@ class SearchState extends Equatable {
 
   @override
   List<Object?> get props => [
-        status,
-        query,
-        items,
-        isLoadingMore,
-        hasMore,
-        errorMessage,
-      ];
+    status,
+    query,
+    items,
+    isLoadingMore,
+    hasMore,
+    errorMessage,
+  ];
 }

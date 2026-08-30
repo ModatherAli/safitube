@@ -10,14 +10,17 @@ class ShimmerLoading extends StatefulWidget {
   State<ShimmerLoading> createState() => _ShimmerLoadingState();
 }
 
-class _ShimmerLoadingState extends State<ShimmerLoading> with SingleTickerProviderStateMixin {
+class _ShimmerLoadingState extends State<ShimmerLoading>
+    with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
 
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController(vsync: this, duration: const Duration(milliseconds: 1400))
-      ..repeat(reverse: true);
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1400),
+    )..repeat(reverse: true);
   }
 
   @override
@@ -40,7 +43,13 @@ class _ShimmerLoadingState extends State<ShimmerLoading> with SingleTickerProvid
 
 /// A standard rounded placeholder box for shimmer layouts.
 class ShimmerBox extends StatelessWidget {
-  const ShimmerBox({super.key, this.width, this.height, this.borderRadius = 8, this.margin});
+  const ShimmerBox({
+    super.key,
+    this.width,
+    this.height,
+    this.borderRadius = 8,
+    this.margin,
+  });
 
   final double? width;
   final double? height;
@@ -58,7 +67,10 @@ class ShimmerBox extends StatelessWidget {
       width: width,
       height: height,
       margin: margin,
-      decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(borderRadius)),
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(borderRadius),
+      ),
     );
   }
 }
@@ -82,7 +94,11 @@ class VideoTileSkeleton extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: const [
                   SizedBox(height: 4),
-                  ShimmerBox(height: 14, width: double.infinity, borderRadius: 4),
+                  ShimmerBox(
+                    height: 14,
+                    width: double.infinity,
+                    borderRadius: 4,
+                  ),
                   SizedBox(height: 8),
                   ShimmerBox(height: 14, width: 140, borderRadius: 4),
                   SizedBox(height: 10),

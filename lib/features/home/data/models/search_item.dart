@@ -29,16 +29,16 @@ class VideoSearchItem extends SearchItem {
 
   @override
   List<Object?> get props => [
-        videoId,
-        title,
-        author,
-        channelId,
-        viewCount,
-        durationLabel,
-        thumbnailUrl,
-        uploadDateLabel,
-        isLive,
-      ];
+    videoId,
+    title,
+    author,
+    channelId,
+    viewCount,
+    durationLabel,
+    thumbnailUrl,
+    uploadDateLabel,
+    isLive,
+  ];
 }
 
 class ChannelSearchItem extends SearchItem {
@@ -58,10 +58,35 @@ class ChannelSearchItem extends SearchItem {
 
   @override
   List<Object?> get props => [
-        channelId,
-        name,
-        description,
-        videoCount,
-        thumbnailUrl,
-      ];
+    channelId,
+    name,
+    description,
+    videoCount,
+    thumbnailUrl,
+  ];
+}
+
+class PlaylistSearchItem extends SearchItem {
+  const PlaylistSearchItem({
+    required this.playlistId,
+    required this.title,
+    required this.author,
+    required this.videoCountLabel,
+    required this.thumbnailUrl,
+  });
+
+  final String playlistId;
+  final String title;
+  final String author;
+  final String videoCountLabel;
+  final String thumbnailUrl;
+
+  @override
+  List<Object?> get props => [
+    playlistId,
+    title,
+    author,
+    videoCountLabel,
+    thumbnailUrl,
+  ];
 }

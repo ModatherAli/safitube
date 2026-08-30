@@ -32,9 +32,7 @@ class MyApp extends StatelessWidget {
               SavedChannelsBloc(repository: HiveSavedChannelsRepository())
                 ..add(const SavedChannelsLoadRequested()),
         ),
-        BlocProvider(
-          create: (context) => ThemeCubit(),
-        ),
+        BlocProvider(create: (context) => ThemeCubit()),
       ],
       child: BlocBuilder<ThemeCubit, ThemeMode>(
         builder: (context, themeMode) {

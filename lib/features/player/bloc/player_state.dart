@@ -40,5 +40,12 @@ class PlayerState extends Equatable {
   }
 
   @override
-  List<Object?> get props => [status, videoId, detail, streamUrl, related, errorMessage];
+  List<Object?> get props => [
+    status,
+    videoId,
+    detail,
+    streamUrl,
+    related,
+    errorMessage,
+  ];
 }

@@ -16,13 +16,13 @@ class SavedChannel {
   final DateTime savedAt;
 
   Map<String, dynamic> toJson() => {
-        'channelId': channelId,
-        'title': title,
-        'logoUrl': logoUrl,
-        'bannerUrl': bannerUrl,
-        'subscriberCount': subscriberCount,
-        'savedAt': savedAt.millisecondsSinceEpoch,
-      };
+    'channelId': channelId,
+    'title': title,
+    'logoUrl': logoUrl,
+    'bannerUrl': bannerUrl,
+    'subscriberCount': subscriberCount,
+    'savedAt': savedAt.millisecondsSinceEpoch,
+  };
 
   factory SavedChannel.fromJson(Map<dynamic, dynamic> json) {
     return SavedChannel(

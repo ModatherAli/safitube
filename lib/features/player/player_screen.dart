@@ -106,7 +106,8 @@ class _PlayerViewState extends State<PlayerView> {
                     child: ListView.builder(
                       itemCount: 4,
                       physics: const NeverScrollableScrollPhysics(),
-                      itemBuilder: (context, index) => const VideoTileSkeleton(),
+                      itemBuilder: (context, index) =>
+                          const VideoTileSkeleton(),
                     ),
                   ),
                 ],
@@ -166,7 +167,9 @@ class _PlayerViewState extends State<PlayerView> {
                                 const SizedBox(width: 8),
                                 Container(
                                   padding: const EdgeInsets.symmetric(
-                                      horizontal: 6, vertical: 2),
+                                    horizontal: 6,
+                                    vertical: 2,
+                                  ),
                                   decoration: BoxDecoration(
                                     color: const Color(0xFFFF3B30),
                                     borderRadius: BorderRadius.circular(4),
@@ -213,7 +216,7 @@ class _PlayerViewState extends State<PlayerView> {
                                       child: Text(
                                         detail.channelTitle.isNotEmpty
                                             ? detail.channelTitle[0]
-                                                .toUpperCase()
+                                                  .toUpperCase()
                                             : '?',
                                         style: TextStyle(
                                           fontWeight: FontWeight.w700,
@@ -228,7 +231,9 @@ class _PlayerViewState extends State<PlayerView> {
                                 Expanded(
                                   child: InkWell(
                                     onTap: () => Navigator.of(context).push(
-                                      ChannelDetailScreen.route(detail.channelId),
+                                      ChannelDetailScreen.route(
+                                        detail.channelId,
+                                      ),
                                     ),
                                     child: Column(
                                       crossAxisAlignment:
@@ -440,10 +445,7 @@ class _PlayerSubscribeButton extends StatelessWidget {
                   ),
                   child: const Text(
                     'Subscribe',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                    ),
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
                   ),
                 ),
         );
@@ -464,9 +466,9 @@ class _RelatedTile extends StatelessWidget {
     final thumb = video.thumbnails.highResUrl;
 
     return InkWell(
-      onTap: () => Navigator.of(context).push(
-        PlayerScreen.route(video.id.value, title: video.title),
-      ),
+      onTap: () => Navigator.of(
+        context,
+      ).push(PlayerScreen.route(video.id.value, title: video.title)),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         child: Row(
@@ -606,9 +608,9 @@ class _ErrorView extends StatelessWidget {
       }
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to open: $e')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Failed to open: $e')));
       }
     }
   }
@@ -616,7 +618,8 @@ class _ErrorView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final isRestriction = message.toLowerCase().contains('restriction') ||
+    final isRestriction =
+        message.toLowerCase().contains('restriction') ||
         message.toLowerCase().contains('age') ||
         message.toLowerCase().contains('sign in') ||
         message.toLowerCase().contains('unplayable');
@@ -648,9 +651,7 @@ class _ErrorView extends StatelessWidget {
             ),
             const SizedBox(height: 18),
             Text(
-              isRestriction
-                ? 'Age-Restricted Video'
-                : 'Failed to load video',
+              isRestriction ? 'Age-Restricted Video' : 'Failed to load video',
               style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
               textAlign: TextAlign.center,
             ),
@@ -671,17 +672,17 @@ class _ErrorView extends StatelessWidget {
               ),
               const SizedBox(height: 12),
               OutlinedButton.icon(
-                onPressed: () => context
-                    .read<PlayerBloc>()
-                    .add(PlayerRetryRequested(videoId)),
+                onPressed: () => context.read<PlayerBloc>().add(
+                  PlayerRetryRequested(videoId),
+                ),
                 icon: const Icon(Icons.refresh_rounded, size: 18),
                 label: const Text('Retry Stream'),
               ),
             ] else ...[
               FilledButton.icon(
-                onPressed: () => context
-                    .read<PlayerBloc>()
-                    .add(PlayerRetryRequested(videoId)),
+                onPressed: () => context.read<PlayerBloc>().add(
+                  PlayerRetryRequested(videoId),
+                ),
                 icon: const Icon(Icons.refresh_rounded, size: 18),
                 label: const Text('Retry'),
               ),

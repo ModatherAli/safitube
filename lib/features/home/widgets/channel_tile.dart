@@ -66,10 +66,7 @@ class ChannelTile extends StatelessWidget {
               height: 52,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                border: Border.all(
-                  color: scheme.outlineVariant,
-                  width: 1.5,
-                ),
+                border: Border.all(color: scheme.outlineVariant, width: 1.5),
               ),
               child: ClipOval(
                 child: CachedNetworkImage(
@@ -77,13 +74,19 @@ class ChannelTile extends StatelessWidget {
                   fit: BoxFit.cover,
                   placeholder: (context, url) => Container(
                     color: scheme.surfaceContainerHighest,
-                    child: Icon(Icons.person_rounded,
-                        color: scheme.onSurfaceVariant, size: 26),
+                    child: Icon(
+                      Icons.person_rounded,
+                      color: scheme.onSurfaceVariant,
+                      size: 26,
+                    ),
                   ),
                   errorWidget: (context, url, error) => Container(
                     color: scheme.surfaceContainerHighest,
-                    child: Icon(Icons.person_rounded,
-                        color: scheme.onSurfaceVariant, size: 26),
+                    child: Icon(
+                      Icons.person_rounded,
+                      color: scheme.onSurfaceVariant,
+                      size: 26,
+                    ),
                   ),
                 ),
               ),

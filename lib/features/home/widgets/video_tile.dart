@@ -86,7 +86,11 @@ class VideoTile extends StatelessWidget {
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: const [
-                                Icon(Icons.circle, size: 6, color: Colors.white),
+                                Icon(
+                                  Icons.circle,
+                                  size: 6,
+                                  color: Colors.white,
+                                ),
                                 SizedBox(width: 4),
                                 Text(
                                   'LIVE',
@@ -207,9 +211,7 @@ class _ResilientThumbnailState extends State<_ResilientThumbnail> {
       key: ValueKey(url),
       imageUrl: url,
       fit: BoxFit.cover,
-      placeholder: (context, url) => Container(
-        color: widget.surfaceContainer,
-      ),
+      placeholder: (context, url) => Container(color: widget.surfaceContainer),
       errorWidget: (context, url, error) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) {

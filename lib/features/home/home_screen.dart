@@ -17,15 +17,6 @@ class _HomeScreenState extends State<HomeScreen>
 
   List<String> _history = const [];
 
-  static const List<String> _suggestedTopics = [
-    'Flutter Dev',
-    'Tech Reviews',
-    'Lo-Fi Beats',
-    'Documentaries',
-    'Science',
-    'Minimalism',
-  ];
-
   late final AnimationController _entrance = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 700),
@@ -90,8 +81,10 @@ class _HomeScreenState extends State<HomeScreen>
     return FadeTransition(
       opacity: curved,
       child: SlideTransition(
-        position: Tween(begin: const Offset(0, 0.06), end: Offset.zero)
-            .animate(curved),
+        position: Tween(
+          begin: const Offset(0, 0.06),
+          end: Offset.zero,
+        ).animate(curved),
         child: child,
       ),
     );
@@ -224,11 +217,7 @@ class _HomeScreenState extends State<HomeScreen>
           hintText: 'Search videos, channels, topics...',
           prefixIcon: Padding(
             padding: const EdgeInsets.only(left: 16, right: 12),
-            child: Icon(
-              Icons.search_rounded,
-              color: scheme.primary,
-              size: 22,
-            ),
+            child: Icon(Icons.search_rounded, color: scheme.primary, size: 22),
           ),
           suffixIcon: ValueListenableBuilder<TextEditingValue>(
             valueListenable: _controller,
@@ -246,8 +235,10 @@ class _HomeScreenState extends State<HomeScreen>
           ),
           filled: true,
           fillColor: scheme.surface,
-          contentPadding:
-              const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 20,
+            vertical: 16,
+          ),
           border: OutlineInputBorder(
             borderRadius: BorderRadius.circular(28),
             borderSide: BorderSide(color: scheme.outlineVariant),
@@ -272,8 +263,10 @@ class _HomeScreenState extends State<HomeScreen>
     final filteredHistory = queryText.isEmpty
         ? _history
         : _history
-            .where((item) => item.toLowerCase().contains(queryText))
-            .toList();
+              .where((item) => item.toLowerCase().contains(queryText))
+              .toList();
+
+    if (filteredHistory.isEmpty) return const SizedBox.shrink();
 
     return Material(
       color: scheme.surface,
@@ -291,108 +284,74 @@ class _HomeScreenState extends State<HomeScreen>
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (filteredHistory.isNotEmpty) ...[
-              // Header with Clear All
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 6, 12, 4),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      'Recent searches',
-                      style: text.labelMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: scheme.onSurfaceVariant,
-                      ),
+            // Header with Clear All
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 6, 12, 4),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    'Recent searches',
+                    style: text.labelMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: scheme.onSurfaceVariant,
                     ),
-                    InkWell(
-                      onTap: _clearHistory,
-                      borderRadius: BorderRadius.circular(8),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 6, vertical: 4),
-                        child: Text(
-                          'Clear all',
-                          style: text.bodySmall?.copyWith(
-                            color: scheme.onSurfaceVariant,
-                            fontWeight: FontWeight.w500,
-                          ),
+                  ),
+                  InkWell(
+                    onTap: _clearHistory,
+                    borderRadius: BorderRadius.circular(8),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 4,
+                      ),
+                      child: Text(
+                        'Clear all',
+                        style: text.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                          fontWeight: FontWeight.w500,
                         ),
                       ),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-              const Divider(height: 8),
+            ),
+            const Divider(height: 8),
 
-              // Recent Search Items List
-              for (final query in filteredHistory)
-                ListTile(
-                  dense: true,
-                  contentPadding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 0),
-                  leading: Icon(
-                    Icons.history_rounded,
-                    size: 18,
-                    color: scheme.onSurfaceVariant,
-                  ),
-                  title: Text(
-                    query,
-                    style: text.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w500,
-                      color: scheme.onSurface,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  trailing: IconButton(
-                    icon: Icon(
-                      Icons.close_rounded,
-                      size: 16,
-                      color: scheme.onSurfaceVariant,
-                    ),
-                    tooltip: 'Remove',
-                    onPressed: () => _removeQuery(query),
-                  ),
-                  onTap: () => _submit(query),
+            // Recent Search Items List
+            for (final query in filteredHistory)
+              ListTile(
+                dense: true,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 0,
                 ),
-            ] else ...[
-              // Topic suggestions when no history exists or no matching history
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
-                child: Text(
-                  'Suggested topics',
-                  style: text.labelMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                    color: scheme.onSurfaceVariant,
-                  ),
+                leading: Icon(
+                  Icons.history_rounded,
+                  size: 18,
+                  color: scheme.onSurfaceVariant,
                 ),
-              ),
-              for (final topic in _suggestedTopics)
-                ListTile(
-                  dense: true,
-                  contentPadding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 0),
-                  leading: Icon(
-                    Icons.trending_up_rounded,
-                    size: 18,
-                    color: scheme.primary,
+                title: Text(
+                  query,
+                  style: text.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w500,
+                    color: scheme.onSurface,
                   ),
-                  title: Text(
-                    topic,
-                    style: text.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w500,
-                      color: scheme.onSurface,
-                    ),
-                  ),
-                  trailing: Icon(
-                    Icons.north_west_rounded,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                trailing: IconButton(
+                  icon: Icon(
+                    Icons.close_rounded,
                     size: 16,
                     color: scheme.onSurfaceVariant,
                   ),
-                  onTap: () => _submit(topic),
+                  tooltip: 'Remove',
+                  onPressed: () => _removeQuery(query),
                 ),
-            ],
+                onTap: () => _submit(query),
+              ),
           ],
         ),
       ),

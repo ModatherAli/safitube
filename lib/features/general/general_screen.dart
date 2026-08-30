@@ -71,16 +71,12 @@ class GeneralScreen extends StatelessWidget {
             // Top Page Title
             Text(
               'Settings',
-              style: text.headlineSmall?.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
+              style: text.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 4),
             Text(
               'Customize your pure SafiTube experience',
-              style: text.bodySmall?.copyWith(
-                color: scheme.onSurfaceVariant,
-              ),
+              style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
             ),
             const SizedBox(height: 24),
 
@@ -107,7 +103,10 @@ class GeneralScreen extends StatelessWidget {
                             ButtonSegment(
                               value: ThemeMode.system,
                               label: Text('System'),
-                              icon: Icon(Icons.brightness_auto_rounded, size: 18),
+                              icon: Icon(
+                                Icons.brightness_auto_rounded,
+                                size: 18,
+                              ),
                             ),
                             ButtonSegment(
                               value: ThemeMode.light,
@@ -123,9 +122,9 @@ class GeneralScreen extends StatelessWidget {
                           selected: {currentMode},
                           onSelectionChanged: (modes) {
                             if (modes.isNotEmpty) {
-                              context
-                                  .read<ThemeCubit>()
-                                  .setThemeMode(modes.first);
+                              context.read<ThemeCubit>().setThemeMode(
+                                modes.first,
+                              );
                             }
                           },
                           showSelectedIcon: false,

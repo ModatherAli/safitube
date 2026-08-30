@@ -35,19 +35,19 @@ class VideoDetail extends Equatable {
 
   @override
   List<Object?> get props => [
-        videoId,
-        title,
-        author,
-        channelId,
-        channelTitle,
-        description,
-        viewCount,
-        likeCount,
-        publishDate,
-        uploadDate,
-        duration,
-        thumbnailUrl,
-        isLive,
-        keywords,
-      ];
+    videoId,
+    title,
+    author,
+    channelId,
+    channelTitle,
+    description,
+    viewCount,
+    likeCount,
+    publishDate,
+    uploadDate,
+    duration,
+    thumbnailUrl,
+    isLive,
+    keywords,
+  ];
 }

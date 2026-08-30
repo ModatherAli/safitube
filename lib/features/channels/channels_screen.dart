@@ -139,9 +139,9 @@ class _SubscriptionsGrid extends StatelessWidget {
         final channel = channels[index];
         return ChannelGridTile(
           channel: channel,
-          onTap: () => Navigator.of(context).push(
-            ChannelDetailScreen.route(channel.channelId),
-          ),
+          onTap: () => Navigator.of(
+            context,
+          ).push(ChannelDetailScreen.route(channel.channelId)),
         );
       },
     );
@@ -192,9 +192,8 @@ class _EmptyState extends StatelessWidget {
             ),
             const SizedBox(height: 24),
             FilledButton.icon(
-              onPressed: () => Navigator.of(context).push(
-                SearchResultScreen.route(''),
-              ),
+              onPressed: () =>
+                  Navigator.of(context).push(SearchResultScreen.route('')),
               icon: const Icon(Icons.search_rounded, size: 18),
               label: const Text('Discover Channels'),
             ),

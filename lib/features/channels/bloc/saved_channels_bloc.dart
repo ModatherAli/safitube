@@ -7,7 +7,7 @@ import 'saved_channels_state.dart';
 
 class SavedChannelsBloc extends Bloc<SavedChannelsEvent, SavedChannelsState> {
   SavedChannelsBloc({required this._repository})
-      : super(const SavedChannelsState()) {
+    : super(const SavedChannelsState()) {
     on<SavedChannelsLoadRequested>(_onLoad);
     on<SaveChannelRequested>(_onSave);
     on<RemoveChannelRequested>(_onRemove);
@@ -23,16 +23,17 @@ class SavedChannelsBloc extends Bloc<SavedChannelsEvent, SavedChannelsState> {
 
     try {
       final channels = await _repository.loadAll();
-      emit(state.copyWith(
-        status: SavedChannelsStatus.success,
-        channels: channels,
-      ));
+      emit(
+        state.copyWith(status: SavedChannelsStatus.success, channels: channels),
+      );
     } catch (e) {
       debugPrint('[SavedChannelsBloc] Load failed: $e');
-      emit(state.copyWith(
-        status: SavedChannelsStatus.failure,
-        errorMessage: e.toString(),
-      ));
+      emit(
+        state.copyWith(
+          status: SavedChannelsStatus.failure,
+          errorMessage: e.toString(),
+        ),
+      );
     }
   }
 
@@ -48,11 +49,15 @@ class SavedChannelsBloc extends Bloc<SavedChannelsEvent, SavedChannelsState> {
         ..sort((a, b) => b.savedAt.compareTo(a.savedAt));
       emit(state.copyWith(channels: channels));
     } catch (e) {
-      debugPrint('[SavedChannelsBloc] Save failed for ${event.channel.channelId}: $e');
-      emit(state.copyWith(
-        status: SavedChannelsStatus.failure,
-        errorMessage: e.toString(),
-      ));
+      debugPrint(
+        '[SavedChannelsBloc] Save failed for ${event.channel.channelId}: $e',
+      );
+      emit(
+        state.copyWith(
+          status: SavedChannelsStatus.failure,
+          errorMessage: e.toString(),
+        ),
+      );
     }
   }
 
@@ -64,17 +69,23 @@ class SavedChannelsBloc extends Bloc<SavedChannelsEvent, SavedChannelsState> {
 
     try {
       await _repository.remove(event.channelId);
-      emit(state.copyWith(
-        channels: state.channels
-            .where((c) => c.channelId != event.channelId)
-            .toList(),
-      ));
+      emit(
+        state.copyWith(
+          channels: state.channels
+              .where((c) => c.channelId != event.channelId)
+              .toList(),
+        ),
+      );
     } catch (e) {
-      debugPrint('[SavedChannelsBloc] Remove failed for ${event.channelId}: $e');
-      emit(state.copyWith(
-        status: SavedChannelsStatus.failure,
-        errorMessage: e.toString(),
-      ));
+      debugPrint(
+        '[SavedChannelsBloc] Remove failed for ${event.channelId}: $e',
+      );
+      emit(
+        state.copyWith(
+          status: SavedChannelsStatus.failure,
+          errorMessage: e.toString(),
+        ),
+      );
     }
   }
 }

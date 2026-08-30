@@ -19,7 +19,7 @@ class VideoFailure implements Exception {
 
 class YoutubeExplodeVideoRepository implements VideoRepository {
   YoutubeExplodeVideoRepository({YoutubeExplode? yt})
-      : _yt = yt ?? YoutubeClient.instance;
+    : _yt = yt ?? YoutubeClient.instance;
 
   final YoutubeExplode _yt;
 
@@ -80,17 +80,23 @@ class YoutubeExplodeVideoRepository implements VideoRepository {
         return muxed.url.toString();
       }
     } catch (e) {
-      debugPrint('[VideoRepository.getWatchUrl] Standard manifest failed for $videoId: $e');
+      debugPrint(
+        '[VideoRepository.getWatchUrl] Standard manifest failed for $videoId: $e',
+      );
     }
 
     // 2. Try getHttpLiveStreamUrl (HLS direct bypass)
     try {
-      final hlsUrl = await _yt.videos.streamsClient.getHttpLiveStreamUrl(VideoId(videoId));
+      final hlsUrl = await _yt.videos.streamsClient.getHttpLiveStreamUrl(
+        VideoId(videoId),
+      );
       if (hlsUrl.isNotEmpty) {
         return hlsUrl;
       }
     } catch (e) {
-      debugPrint('[VideoRepository.getWatchUrl] getHttpLiveStreamUrl failed for $videoId: $e');
+      debugPrint(
+        '[VideoRepository.getWatchUrl] getHttpLiveStreamUrl failed for $videoId: $e',
+      );
     }
 
     // 3. Fallback: YouTube embed video stream endpoint

@@ -62,8 +62,11 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.error_outline_rounded,
-                    color: Colors.white, size: 36),
+                const Icon(
+                  Icons.error_outline_rounded,
+                  color: Colors.white,
+                  size: 36,
+                ),
                 const SizedBox(height: 8),
                 Text(
                   'Playback error: $message',
@@ -119,8 +122,11 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget> {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  const Icon(Icons.error_outline_rounded,
-                      color: Colors.white70, size: 36),
+                  const Icon(
+                    Icons.error_outline_rounded,
+                    color: Colors.white70,
+                    size: 36,
+                  ),
                   const SizedBox(height: 10),
                   Text(
                     _error!,
