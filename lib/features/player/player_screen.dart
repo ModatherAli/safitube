@@ -1,8 +1,15 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:youtube_explode_dart/youtube_explode_dart.dart';
+
+import '../../core/widgets/shimmer_loading.dart';
+import '../channels/bloc/saved_channels_bloc.dart';
+import '../channels/bloc/saved_channels_event.dart';
+import '../channels/bloc/saved_channels_state.dart';
 import '../channels/channel_detail_screen.dart';
+import '../channels/data/models/saved_channel.dart';
 import 'bloc/player_bloc.dart';
 import 'bloc/player_event.dart';
 import 'bloc/player_state.dart';
@@ -24,8 +31,7 @@ class PlayerScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return BlocProvider(
       create: (context) =>
-          PlayerBloc(repository: YoutubeExplodeVideoRepository())
-            ..add(PlayerRequested(videoId)),
+          PlayerBloc(repository: YoutubeExplodeVideoRepository())..add(PlayerRequested(videoId)),
       child: PlayerView(videoId: videoId, initialTitle: initialTitle),
     );
   }
@@ -43,23 +49,60 @@ class PlayerView extends StatefulWidget {
 class _PlayerViewState extends State<PlayerView> {
   bool _expanded = false;
 
+  void _copyLink(String videoId) {
+    Clipboard.setData(ClipboardData(text: 'https://www.youtube.com/watch?v=$videoId'));
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Video link copied to clipboard'),
+        duration: Duration(seconds: 2),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final text = theme.textTheme;
+
     return Scaffold(
       appBar: AppBar(
         title: BlocBuilder<PlayerBloc, PlayerState>(
           builder: (context, state) {
-            final title = state.detail?.title ?? widget.initialTitle ?? 'Player';
-            return Text(title, overflow: TextOverflow.ellipsis);
+            final title = state.detail?.title ?? widget.initialTitle ?? 'Playing Video';
+            return Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: text.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+            );
           },
         ),
+        actions: [
+          IconButton(
+            tooltip: 'Copy video link',
+            icon: const Icon(Icons.link_rounded),
+            onPressed: () => _copyLink(widget.videoId),
+          ),
+        ],
       ),
       body: BlocBuilder<PlayerBloc, PlayerState>(
         builder: (context, state) {
           switch (state.status) {
             case PlayerStatus.initial:
             case PlayerStatus.loading:
-              return const Center(child: CircularProgressIndicator());
+              return Column(
+                children: [
+                  const AspectRatio(aspectRatio: 16 / 9, child: ShimmerBox(borderRadius: 0)),
+                  Expanded(
+                    child: ListView.builder(
+                      itemCount: 4,
+                      physics: const NeverScrollableScrollPhysics(),
+                      itemBuilder: (context, index) => const VideoTileSkeleton(),
+                    ),
+                  ),
+                ],
+              );
             case PlayerStatus.failure:
               return _ErrorView(
                 videoId: widget.videoId,
@@ -69,139 +112,209 @@ class _PlayerViewState extends State<PlayerView> {
               final detail = state.detail!;
               return CustomScrollView(
                 slivers: [
+                  // Video Player
                   SliverToBoxAdapter(
-                    child: VideoPlayerWidget(streamUrl: state.streamUrl!),
+                    child: Container(
+                      color: Colors.black,
+                      child: VideoPlayerWidget(streamUrl: state.streamUrl!),
+                    ),
                   ),
+
+                  // Metadata and actions
                   SliverToBoxAdapter(
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
+                          // Title
                           Text(
                             detail.title,
-                            style: const TextStyle(
-                              fontSize: 18,
+                            style: text.titleMedium?.copyWith(
+                              fontSize: 16.5,
                               fontWeight: FontWeight.w700,
-                              height: 1.3,
+                              height: 1.35,
                             ),
                           ),
                           const SizedBox(height: 8),
+
+                          // Views and date row
                           Row(
                             children: [
                               Text(
                                 _formatViews(detail.viewCount),
-                                style: TextStyle(color: Colors.grey[600], fontSize: 13),
+                                style: text.bodySmall?.copyWith(fontWeight: FontWeight.w500),
                               ),
                               if (detail.uploadDate != null) ...[
                                 const Text(' • '),
-                                Text(
-                                  _formatDate(detail.uploadDate!),
-                                  style: TextStyle(color: Colors.grey[600], fontSize: 13),
-                                ),
+                                Text(_formatDate(detail.uploadDate!), style: text.bodySmall),
                               ],
-                              if (detail.isLive)
+                              if (detail.isLive) ...[
+                                const SizedBox(width: 8),
                                 Container(
-                                  margin: const EdgeInsets.only(left: 8),
                                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                                   decoration: BoxDecoration(
-                                    color: Colors.red,
+                                    color: const Color(0xFFFF3B30),
                                     borderRadius: BorderRadius.circular(4),
                                   ),
-                                  child: const Text('LIVE',
-                                      style: TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.bold)),
+                                  child: const Text(
+                                    'LIVE',
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
                                 ),
+                              ],
                             ],
                           ),
-                          const SizedBox(height: 12),
-                          InkWell(
-                            onTap: () => Navigator.of(context).push(
-                              ChannelDetailScreen.route(detail.channelId),
+                          const SizedBox(height: 14),
+
+                          // Channel Row & Subscribe
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                            decoration: BoxDecoration(
+                              color: scheme.surfaceContainerHighest,
+                              borderRadius: BorderRadius.circular(16),
                             ),
-                            borderRadius: BorderRadius.circular(12),
                             child: Row(
                               children: [
-                                CircleAvatar(
-                                  radius: 18,
-                                  backgroundColor: Colors.grey[300],
-                                  child: Text(
-                                    detail.channelTitle.isNotEmpty
-                                        ? detail.channelTitle[0].toUpperCase()
-                                        : '?',
-                                    style: const TextStyle(fontWeight: FontWeight.bold),
+                                InkWell(
+                                  onTap: () => Navigator.of(
+                                    context,
+                                  ).push(ChannelDetailScreen.route(detail.channelId)),
+                                  borderRadius: BorderRadius.circular(20),
+                                  child: Container(
+                                    width: 40,
+                                    height: 40,
+                                    decoration: BoxDecoration(
+                                      color: scheme.primaryContainer,
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: Center(
+                                      child: Text(
+                                        detail.channelTitle.isNotEmpty
+                                            ? detail.channelTitle[0].toUpperCase()
+                                            : '?',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 16,
+                                          color: scheme.onPrimaryContainer,
+                                        ),
+                                      ),
+                                    ),
                                   ),
                                 ),
                                 const SizedBox(width: 12),
                                 Expanded(
-                                  child: Text(
-                                    detail.channelTitle,
-                                    style: const TextStyle(fontWeight: FontWeight.w600),
+                                  child: InkWell(
+                                    onTap: () => Navigator.of(
+                                      context,
+                                    ).push(ChannelDetailScreen.route(detail.channelId)),
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          detail.channelTitle,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: text.titleSmall?.copyWith(
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                        Text(
+                                          'Channel',
+                                          style: text.bodySmall?.copyWith(
+                                            fontSize: 11,
+                                            color: scheme.onSurfaceVariant,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                 ),
-                                const Icon(Icons.chevron_right_rounded),
+                                _PlayerSubscribeButton(detail: detail),
                               ],
                             ),
                           ),
-                          const SizedBox(height: 12),
-                          const Divider(height: 1),
-                          const SizedBox(height: 8),
-                          // Description expandable
+                          const SizedBox(height: 14),
+
+                          // Expandable Description
                           if (detail.description.isNotEmpty)
-                            InkWell(
-                              onTap: () => setState(() => _expanded = !_expanded),
-                              child: Container(
-                                width: double.infinity,
-                                padding: const EdgeInsets.all(12),
-                                decoration: BoxDecoration(
-                                  color: Colors.grey[100],
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      detail.description,
-                                      maxLines: _expanded ? null : 2,
-                                      overflow: _expanded ? null : TextOverflow.ellipsis,
-                                      style: const TextStyle(fontSize: 13, height: 1.4),
-                                    ),
-                                    const SizedBox(height: 6),
-                                    Text(
-                                      _expanded ? 'Show less' : 'Show more',
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600,
-                                        color: Theme.of(context).colorScheme.primary,
+                            Material(
+                              color: scheme.surface,
+                              borderRadius: BorderRadius.circular(14),
+                              child: InkWell(
+                                onTap: () => setState(() => _expanded = !_expanded),
+                                borderRadius: BorderRadius.circular(14),
+                                child: Container(
+                                  width: double.infinity,
+                                  padding: const EdgeInsets.all(14),
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(14),
+                                    border: Border.all(color: scheme.outlineVariant, width: 1),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        detail.description,
+                                        maxLines: _expanded ? null : 2,
+                                        overflow: _expanded ? null : TextOverflow.ellipsis,
+                                        style: text.bodyMedium?.copyWith(
+                                          color: scheme.onSurface,
+                                          height: 1.45,
+                                        ),
                                       ),
-                                    ),
-                                  ],
+                                      const SizedBox(height: 6),
+                                      Text(
+                                        _expanded ? 'Show less' : 'Show more',
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: scheme.primary,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
-                          const SizedBox(height: 16),
+                          const SizedBox(height: 20),
+
+                          // Related Videos Header
                           if (state.related.isNotEmpty) ...[
-                            const Text('Related',
-                                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                            const SizedBox(height: 8),
+                            Row(
+                              children: [
+                                Text(
+                                  'Related Videos',
+                                  style: text.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                                ),
+                                const Spacer(),
+                                Text('${state.related.length} videos', style: text.bodySmall),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
                           ],
                         ],
                       ),
                     ),
                   ),
+
+                  // Related Videos List
                   if (state.related.isNotEmpty)
                     SliverList.separated(
                       itemCount: state.related.length,
-                      separatorBuilder: (context, index) => const Divider(height: 1),
+                      separatorBuilder: (context, index) =>
+                          const Divider(height: 1, indent: 16, endIndent: 16),
                       itemBuilder: (context, index) {
                         final v = state.related[index];
                         return _RelatedTile(video: v);
                       },
                     )
                   else
-                    const SliverToBoxAdapter(child: SizedBox(height: 24)),
+                    const SliverToBoxAdapter(child: SizedBox(height: 32)),
                 ],
               );
           }
@@ -216,8 +329,88 @@ class _PlayerViewState extends State<PlayerView> {
     return '$v views';
   }
 
-  String _formatDate(DateTime d) {
-    return '${d.day}/${d.month}/${d.year}';
+  String _formatDate(DateTime d) => '${d.day}/${d.month}/${d.year}';
+}
+
+class _PlayerSubscribeButton extends StatelessWidget {
+  const _PlayerSubscribeButton({required this.detail});
+  final dynamic detail;
+
+  void _toggle(BuildContext context) {
+    final bloc = context.read<SavedChannelsBloc>();
+    final messenger = ScaffoldMessenger.of(context);
+    final isSaved = bloc.state.isSaved(detail.channelId as String);
+
+    if (isSaved) {
+      bloc.add(RemoveChannelRequested(detail.channelId as String));
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text('Unsubscribed from ${detail.channelTitle}'),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    } else {
+      bloc.add(
+        SaveChannelRequested(
+          SavedChannel(
+            channelId: detail.channelId as String,
+            title: detail.channelTitle as String,
+            logoUrl: '',
+            bannerUrl: '',
+            subscriberCount: null,
+            savedAt: DateTime.now(),
+          ),
+        ),
+      );
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text('Subscribed to ${detail.channelTitle}'),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+
+    return BlocBuilder<SavedChannelsBloc, SavedChannelsState>(
+      builder: (context, state) {
+        final isSaved = state.isSaved(detail.channelId as String);
+        return SizedBox(
+          height: 34,
+          child: isSaved
+              ? OutlinedButton(
+                  onPressed: () => _toggle(context),
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    side: BorderSide(color: scheme.outlineVariant),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(17)),
+                  ),
+                  child: Text(
+                    'Subscribed',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                )
+              : FilledButton(
+                  onPressed: () => _toggle(context),
+                  style: FilledButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(17)),
+                  ),
+                  child: const Text(
+                    'Subscribe',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                  ),
+                ),
+        );
+      },
+    );
   }
 }
 
@@ -227,52 +420,91 @@ class _RelatedTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final text = theme.textTheme;
     final thumb = video.thumbnails.highResUrl;
+
     return InkWell(
-      onTap: () => Navigator.of(context).push(
-        PlayerScreen.route(video.id.value, title: video.title),
-      ),
+      onTap: () =>
+          Navigator.of(context).push(PlayerScreen.route(video.id.value, title: video.title)),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             SizedBox(
-              width: 168,
+              width: 148,
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(12),
                 child: AspectRatio(
                   aspectRatio: 16 / 9,
-                  child: CachedNetworkImage(
-                    imageUrl: thumb,
-                    fit: BoxFit.cover,
-                    placeholder: (context, url) => Container(color: Colors.grey[300]),
-                    errorWidget: (context, url, error) => Container(
-                      color: Colors.grey[300],
-                      child: const Icon(Icons.broken_image),
-                    ),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      CachedNetworkImage(
+                        imageUrl: thumb,
+                        fit: BoxFit.cover,
+                        placeholder: (context, url) =>
+                            Container(color: scheme.surfaceContainerHighest),
+                        errorWidget: (context, url, error) => Container(
+                          color: scheme.surfaceContainerHighest,
+                          child: Icon(
+                            Icons.broken_image_outlined,
+                            size: 24,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                      if (video.duration != null)
+                        Positioned(
+                          right: 6,
+                          bottom: 6,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withValues(alpha: 0.75),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              _fmtDuration(video.duration!),
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
               ),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: 14),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(video.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                  Text(
+                    video.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: text.titleSmall?.copyWith(fontWeight: FontWeight.w600, height: 1.3),
+                  ),
                   const SizedBox(height: 4),
-                  Text(video.author,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 12, color: Colors.grey[600])),
+                  Text(
+                    video.author,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: text.bodySmall?.copyWith(fontWeight: FontWeight.w500),
+                  ),
                   const SizedBox(height: 2),
                   Text(
-                    video.duration != null ? _fmtDuration(video.duration!) : '',
-                    style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+                    '${_fmtViews(video.engagement.viewCount)}${video.uploadDate != null ? ' • ${_fmtDate(video.uploadDate!)}' : ''}',
+                    style: text.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant.withValues(alpha: 0.8),
+                    ),
                   ),
                 ],
               ),
@@ -283,12 +515,20 @@ class _RelatedTile extends StatelessWidget {
     );
   }
 
+  String _fmtViews(int v) {
+    if (v >= 1000000) return '${(v / 1000000).toStringAsFixed(1)}M views';
+    if (v >= 1000) return '${(v / 1000).toStringAsFixed(1)}K views';
+    return '$v views';
+  }
+
   String _fmtDuration(Duration d) {
     final m = d.inMinutes.remainder(60).toString().padLeft(2, '0');
     final s = d.inSeconds.remainder(60).toString().padLeft(2, '0');
     if (d.inHours > 0) return '${d.inHours}:$m:$s';
     return '$m:$s';
   }
+
+  String _fmtDate(DateTime d) => '${d.day}/${d.month}/${d.year}';
 }
 
 class _ErrorView extends StatelessWidget {
@@ -298,25 +538,35 @@ class _ErrorView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.error_outline_rounded, size: 64, color: Colors.red[300]),
-            const SizedBox(height: 16),
-            const Text('Failed to load video',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+            Container(
+              width: 72,
+              height: 72,
+              decoration: BoxDecoration(color: scheme.errorContainer, shape: BoxShape.circle),
+              child: Icon(Icons.error_outline_rounded, size: 36, color: scheme.onErrorContainer),
+            ),
+            const SizedBox(height: 18),
+            const Text(
+              'Failed to load video',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+            ),
             const SizedBox(height: 8),
-            Text(message,
-                style: TextStyle(color: Colors.grey[600], fontSize: 13),
-                textAlign: TextAlign.center),
-            const SizedBox(height: 20),
+            Text(
+              message,
+              style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 24),
             FilledButton.icon(
-              onPressed: () =>
-                  context.read<PlayerBloc>().add(PlayerRetryRequested(videoId)),
-              icon: const Icon(Icons.refresh_rounded),
+              onPressed: () => context.read<PlayerBloc>().add(PlayerRetryRequested(videoId)),
+              icon: const Icon(Icons.refresh_rounded, size: 18),
               label: const Text('Retry'),
             ),
           ],

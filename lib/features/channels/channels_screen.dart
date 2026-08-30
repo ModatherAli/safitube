@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../home/search_result_screen.dart';
 import 'bloc/saved_channels_bloc.dart';
 import 'bloc/saved_channels_event.dart';
 import 'bloc/saved_channels_state.dart';
@@ -13,44 +14,108 @@ class ChannelsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return BlocBuilder<SavedChannelsBloc, SavedChannelsState>(
-      builder: (context, state) {
-        switch (state.status) {
-          case SavedChannelsStatus.initial:
-          case SavedChannelsStatus.loading:
-            return const Center(child: CircularProgressIndicator());
-          case SavedChannelsStatus.failure:
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(32),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final text = theme.textTheme;
+
+    return Scaffold(
+      body: SafeArea(
+        child: BlocBuilder<SavedChannelsBloc, SavedChannelsState>(
+          builder: (context, state) {
+            switch (state.status) {
+              case SavedChannelsStatus.initial:
+              case SavedChannelsStatus.loading:
+                return const Center(child: CircularProgressIndicator());
+              case SavedChannelsStatus.failure:
+                return Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(32),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Container(
+                          width: 72,
+                          height: 72,
+                          decoration: BoxDecoration(
+                            color: scheme.errorContainer,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            Icons.error_outline_rounded,
+                            size: 36,
+                            color: scheme.onErrorContainer,
+                          ),
+                        ),
+                        const SizedBox(height: 20),
+                        Text(
+                          'Could not load your subscriptions',
+                          style: text.titleMedium,
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 20),
+                        FilledButton.icon(
+                          onPressed: () => context
+                              .read<SavedChannelsBloc>()
+                              .add(const SavedChannelsLoadRequested()),
+                          icon: const Icon(Icons.refresh_rounded, size: 18),
+                          label: const Text('Retry'),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              case SavedChannelsStatus.success:
+                if (state.channels.isEmpty) {
+                  return const _EmptyState();
+                }
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(Icons.error_outline_rounded,
-                        size: 64, color: Colors.red[300]),
-                    const SizedBox(height: 16),
-                    const Text('Could not load your subscriptions',
-                        style: TextStyle(
-                            fontSize: 18, fontWeight: FontWeight.w600)),
-                    const SizedBox(height: 20),
-                    FilledButton.icon(
-                      onPressed: () => context
-                          .read<SavedChannelsBloc>()
-                          .add(const SavedChannelsLoadRequested()),
-                      icon: const Icon(Icons.refresh_rounded),
-                      label: const Text('Retry'),
+                    // Header Bar
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
+                      child: Row(
+                        children: [
+                          Text(
+                            'Subscriptions',
+                            style: text.headlineSmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const Spacer(),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: scheme.primaryContainer,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Text(
+                              '${state.channels.length} channels',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: scheme.onPrimaryContainer,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Divider(height: 1),
+
+                    // Grid
+                    Expanded(
+                      child: _SubscriptionsGrid(channels: state.channels),
                     ),
                   ],
-                ),
-              ),
-            );
-          case SavedChannelsStatus.success:
-            if (state.channels.isEmpty) {
-              return const _EmptyState();
+                );
             }
-            return _SubscriptionsGrid(channels: state.channels);
-        }
-      },
+          },
+        ),
+      ),
     );
   }
 }
@@ -62,12 +127,12 @@ class _SubscriptionsGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return GridView.builder(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(16),
       gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-        maxCrossAxisExtent: 130,
-        mainAxisSpacing: 8,
-        crossAxisSpacing: 8,
-        childAspectRatio: 0.8,
+        maxCrossAxisExtent: 140,
+        mainAxisSpacing: 12,
+        crossAxisSpacing: 12,
+        childAspectRatio: 0.82,
       ),
       itemCount: channels.length,
       itemBuilder: (context, index) {
@@ -88,22 +153,50 @@ class _EmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final text = theme.textTheme;
+
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(32),
+        padding: const EdgeInsets.symmetric(horizontal: 32),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.subscriptions_outlined,
-                size: 72, color: Colors.grey[400]),
-            const SizedBox(height: 16),
-            const Text('No subscriptions yet',
-                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+            Container(
+              width: 80,
+              height: 80,
+              decoration: BoxDecoration(
+                color: scheme.surfaceContainerHighest,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                Icons.subscriptions_outlined,
+                size: 38,
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 20),
+            Text(
+              'No Subscriptions Yet',
+              style: text.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+            ),
             const SizedBox(height: 8),
             Text(
-              'Search YouTube and open a channel, then tap Subscribe to save it here.',
+              'Search for your favorite YouTube channels and tap Subscribe to keep them all in one clean place.',
               textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.grey[600], fontSize: 14),
+              style: text.bodyMedium?.copyWith(
+                color: scheme.onSurfaceVariant,
+                height: 1.4,
+              ),
+            ),
+            const SizedBox(height: 24),
+            FilledButton.icon(
+              onPressed: () => Navigator.of(context).push(
+                SearchResultScreen.route(''),
+              ),
+              icon: const Icon(Icons.search_rounded, size: 18),
+              label: const Text('Discover Channels'),
             ),
           ],
         ),

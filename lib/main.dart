@@ -3,14 +3,19 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hive_ce_flutter/hive_ce_flutter.dart';
 
 import 'app_shell.dart';
+import 'core/theme/app_theme.dart';
+import 'core/theme/theme_cubit.dart';
 import 'features/channels/bloc/saved_channels_bloc.dart';
 import 'features/channels/bloc/saved_channels_event.dart';
 import 'features/channels/data/saved_channels_repository.dart';
+import 'features/home/data/search_history_store.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Hive.initFlutter();
   await Hive.openBox<Map>('saved_channels');
+  await Hive.openBox<List>(SearchHistoryStore.boxName);
+  await Hive.openBox(ThemeCubit.boxName);
 
   runApp(const MyApp());
 }
@@ -20,18 +25,28 @@ class MyApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return BlocProvider(
-      create: (context) =>
-          SavedChannelsBloc(repository: HiveSavedChannelsRepository())
-            ..add(const SavedChannelsLoadRequested()),
-      child: MaterialApp(
-        title: 'SafiTube',
-        debugShowCheckedModeBanner: false,
-        theme: ThemeData(
-          colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
-          useMaterial3: true,
+    return MultiBlocProvider(
+      providers: [
+        BlocProvider(
+          create: (context) =>
+              SavedChannelsBloc(repository: HiveSavedChannelsRepository())
+                ..add(const SavedChannelsLoadRequested()),
         ),
-        home: const AppShell(),
+        BlocProvider(
+          create: (context) => ThemeCubit(),
+        ),
+      ],
+      child: BlocBuilder<ThemeCubit, ThemeMode>(
+        builder: (context, themeMode) {
+          return MaterialApp(
+            title: 'SafiTube',
+            debugShowCheckedModeBanner: false,
+            theme: AppTheme.light,
+            darkTheme: AppTheme.dark,
+            themeMode: themeMode,
+            home: const AppShell(),
+          );
+        },
       ),
     );
   }

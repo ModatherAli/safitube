@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
+import '../../../core/theme/app_theme.dart';
+
 class VideoPlayerWidget extends StatefulWidget {
   const VideoPlayerWidget({super.key, required this.streamUrl});
   final String streamUrl;
@@ -32,6 +34,7 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget> {
   }
 
   Future<void> _initialize() async {
+    setState(() => _error = null);
     try {
       final controller = VideoPlayerController.networkUrl(
         Uri.parse(widget.streamUrl),
@@ -44,14 +47,31 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget> {
         allowFullScreen: true,
         allowMuting: true,
         showControls: true,
+        materialProgressColors: ChewieProgressColors(
+          playedColor: AppTheme.primary,
+          handleColor: AppTheme.primary,
+          bufferedColor: Colors.white30,
+          backgroundColor: Colors.white12,
+        ),
         aspectRatio: controller.value.aspectRatio == 0
             ? 16 / 9
             : controller.value.aspectRatio,
         errorBuilder: (context, message) => Center(
           child: Padding(
             padding: const EdgeInsets.all(16),
-            child: Text('Playback error: $message',
-                style: const TextStyle(color: Colors.white)),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.error_outline_rounded,
+                    color: Colors.white, size: 36),
+                const SizedBox(height: 8),
+                Text(
+                  'Playback error: $message',
+                  style: const TextStyle(color: Colors.white, fontSize: 13),
+                  textAlign: TextAlign.center,
+                ),
+              ],
+            ),
           ),
         ),
       );
@@ -99,11 +119,27 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget> {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  const Icon(Icons.error_outline, color: Colors.white, size: 40),
-                  const SizedBox(height: 8),
-                  Text(_error!,
-                      style: const TextStyle(color: Colors.white),
-                      textAlign: TextAlign.center),
+                  const Icon(Icons.error_outline_rounded,
+                      color: Colors.white70, size: 36),
+                  const SizedBox(height: 10),
+                  Text(
+                    _error!,
+                    style: const TextStyle(color: Colors.white70, fontSize: 12),
+                    textAlign: TextAlign.center,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 14),
+                  FilledButton.icon(
+                    onPressed: _initialize,
+                    icon: const Icon(Icons.refresh_rounded, size: 16),
+                    label: const Text('Retry stream'),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppTheme.primary,
+                      foregroundColor: Colors.white,
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -117,7 +153,16 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget> {
         aspectRatio: 16 / 9,
         child: ColoredBox(
           color: Colors.black,
-          child: Center(child: CircularProgressIndicator(color: Colors.white)),
+          child: Center(
+            child: SizedBox(
+              width: 32,
+              height: 32,
+              child: CircularProgressIndicator(
+                color: AppTheme.primary,
+                strokeWidth: 2.5,
+              ),
+            ),
+          ),
         ),
       );
     }

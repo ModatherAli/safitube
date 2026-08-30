@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 
+import '../../core/widgets/shimmer_loading.dart';
 import '../player/player_screen.dart';
 import 'bloc/channel_detail_bloc.dart';
 import 'bloc/channel_detail_event.dart';
@@ -19,9 +20,7 @@ class ChannelDetailScreen extends StatelessWidget {
   final String channelId;
 
   static Route<void> route(String channelId) {
-    return MaterialPageRoute(
-      builder: (context) => ChannelDetailScreen(channelId: channelId),
-    );
+    return MaterialPageRoute(builder: (context) => ChannelDetailScreen(channelId: channelId));
   }
 
   @override
@@ -43,8 +42,7 @@ class ChannelDetailView extends StatefulWidget {
   State<ChannelDetailView> createState() => _ChannelDetailViewState();
 }
 
-class _ChannelDetailViewState extends State<ChannelDetailView>
-    with SingleTickerProviderStateMixin {
+class _ChannelDetailViewState extends State<ChannelDetailView> with SingleTickerProviderStateMixin {
   late final TabController _tabController;
   late final ScrollController _scrollController;
 
@@ -56,8 +54,7 @@ class _ChannelDetailViewState extends State<ChannelDetailView>
   }
 
   void _onScroll() {
-    if (_scrollController.position.pixels >=
-        _scrollController.position.maxScrollExtent - 400) {
+    if (_scrollController.position.pixels >= _scrollController.position.maxScrollExtent - 400) {
       context.read<ChannelDetailBloc>().add(const ChannelUploadsNextPageRequested());
     }
   }
@@ -71,6 +68,10 @@ class _ChannelDetailViewState extends State<ChannelDetailView>
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final text = theme.textTheme;
+
     return BlocBuilder<ChannelDetailBloc, ChannelDetailState>(
       builder: (context, state) {
         switch (state.status) {
@@ -78,7 +79,11 @@ class _ChannelDetailViewState extends State<ChannelDetailView>
           case ChannelDetailStatus.loading:
             return Scaffold(
               appBar: AppBar(title: const Text('Channel')),
-              body: const Center(child: CircularProgressIndicator()),
+              body: ListView.builder(
+                itemCount: 6,
+                physics: const NeverScrollableScrollPhysics(),
+                itemBuilder: (context, index) => const VideoTileSkeleton(),
+              ),
             );
           case ChannelDetailStatus.failure:
             return Scaffold(
@@ -95,67 +100,121 @@ class _ChannelDetailViewState extends State<ChannelDetailView>
                 headerSliverBuilder: (context, innerScrolled) => [
                   SliverAppBar(
                     pinned: true,
-                    expandedHeight: 220,
+                    expandedHeight: 200,
                     flexibleSpace: FlexibleSpaceBar(
-                      background: detail.bannerUrl.isNotEmpty
-                          ? CachedNetworkImage(
+                      background: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          if (detail.bannerUrl.isNotEmpty)
+                            CachedNetworkImage(
                               imageUrl: detail.bannerUrl,
                               fit: BoxFit.cover,
                               placeholder: (context, url) =>
-                                  Container(color: Colors.grey[300]),
+                                  Container(color: scheme.surfaceContainerHighest),
                               errorWidget: (context, url, error) =>
-                                  Container(color: Colors.grey[300]),
+                                  Container(color: scheme.surfaceContainerHighest),
                             )
-                          : Container(color: Colors.grey[300]),
+                          else
+                            Container(
+                              color: scheme.surfaceContainerHighest,
+                              child: Center(
+                                child: Icon(
+                                  Icons.account_circle_outlined,
+                                  size: 64,
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                          // Subtle gradient scrim for readability
+                          DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [
+                                  Colors.black.withValues(alpha: 0.5),
+                                  Colors.transparent,
+                                  Colors.black.withValues(alpha: 0.6),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
+
+                  // Profile Header Info
                   SliverToBoxAdapter(
                     child: Padding(
-                      padding: const EdgeInsets.all(16),
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              ClipOval(
-                                child: CachedNetworkImage(
-                                  imageUrl: detail.logoUrl,
-                                  width: 72,
-                                  height: 72,
-                                  fit: BoxFit.cover,
-                                  placeholder: (context, url) => Container(
-                                    width: 72,
-                                    height: 72,
-                                    color: Colors.grey[300],
-                                    child: const Icon(Icons.person, size: 36),
-                                  ),
-                                  errorWidget: (context, url, error) => Container(
-                                    width: 72,
-                                    height: 72,
-                                    color: Colors.grey[300],
-                                    child: const Icon(Icons.person, size: 36),
+                              Container(
+                                width: 72,
+                                height: 72,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  border: Border.all(color: scheme.surface, width: 3),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Colors.black.withValues(alpha: 0.1),
+                                      blurRadius: 10,
+                                      offset: const Offset(0, 4),
+                                    ),
+                                  ],
+                                ),
+                                child: ClipOval(
+                                  child: CachedNetworkImage(
+                                    imageUrl: detail.logoUrl,
+                                    fit: BoxFit.cover,
+                                    placeholder: (context, url) => Container(
+                                      color: scheme.surfaceContainerHighest,
+                                      child: Icon(
+                                        Icons.person_rounded,
+                                        size: 36,
+                                        color: scheme.onSurfaceVariant,
+                                      ),
+                                    ),
+                                    errorWidget: (context, url, error) => Container(
+                                      color: scheme.surfaceContainerHighest,
+                                      child: Icon(
+                                        Icons.person_rounded,
+                                        size: 36,
+                                        color: scheme.onSurfaceVariant,
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ),
-                              const SizedBox(width: 16),
+                              const SizedBox(width: 14),
                               Expanded(
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Text(detail.title,
-                                        style: const TextStyle(
-                                            fontSize: 20, fontWeight: FontWeight.bold)),
+                                    Text(
+                                      detail.title,
+                                      style: text.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+                                    ),
                                     const SizedBox(height: 4),
                                     if (detail.subscriberCount != null)
                                       Text(
                                         '${_formatCount(detail.subscriberCount!)} subscribers',
-                                        style: TextStyle(color: Colors.grey[600], fontSize: 13),
+                                        style: text.bodySmall?.copyWith(
+                                          color: scheme.onSurfaceVariant,
+                                        ),
                                       ),
                                     if (detail.country != null)
-                                      Text(detail.country!,
-                                          style:
-                                              TextStyle(color: Colors.grey[600], fontSize: 13)),
+                                      Text(
+                                        detail.country!,
+                                        style: text.bodySmall?.copyWith(
+                                          color: scheme.onSurfaceVariant,
+                                        ),
+                                      ),
                                   ],
                                 ),
                               ),
@@ -167,20 +226,30 @@ class _ChannelDetailViewState extends State<ChannelDetailView>
                             const SizedBox(height: 12),
                             Text(
                               detail.description!,
-                              maxLines: 3,
+                              maxLines: 2,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontSize: 13, height: 1.4),
+                              style: text.bodySmall?.copyWith(
+                                color: scheme.onSurfaceVariant,
+                                height: 1.4,
+                              ),
                             ),
                           ],
                         ],
                       ),
                     ),
                   ),
+
+                  // Tab Bar Header
                   SliverPersistentHeader(
                     pinned: true,
                     delegate: _SliverTabBarDelegate(
                       TabBar(
                         controller: _tabController,
+                        indicatorColor: scheme.primary,
+                        indicatorWeight: 2.5,
+                        labelColor: scheme.primary,
+                        unselectedLabelColor: scheme.onSurfaceVariant,
+                        labelStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
                         tabs: const [
                           Tab(text: 'Videos'),
                           Tab(text: 'About'),
@@ -229,6 +298,10 @@ class _VideosTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final text = theme.textTheme;
+
     if (videos.isEmpty) {
       return Center(
         child: Padding(
@@ -236,9 +309,12 @@ class _VideosTab extends StatelessWidget {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(Icons.video_library_outlined, size: 64, color: Colors.grey[400]),
-              const SizedBox(height: 12),
-              Text('No videos yet', style: TextStyle(color: Colors.grey[600])),
+              Icon(Icons.video_library_outlined, size: 56, color: scheme.onSurfaceVariant),
+              const SizedBox(height: 14),
+              Text(
+                'No videos found',
+                style: text.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+              ),
             ],
           ),
         ),
@@ -248,24 +324,28 @@ class _VideosTab extends StatelessWidget {
     return RefreshIndicator(
       onRefresh: () async {
         final state = context.read<ChannelDetailBloc>().state;
-        context
-            .read<ChannelDetailBloc>()
-            .add(ChannelDetailRefreshRequested(state.channelId));
-        // wait a bit for bloc to emit
-        await Future.delayed(const Duration(milliseconds: 800));
+        context.read<ChannelDetailBloc>().add(ChannelDetailRefreshRequested(state.channelId));
+        await Future.delayed(const Duration(milliseconds: 600));
       },
       child: ListView.separated(
         controller: scrollController,
         itemCount: videos.length + (hasMore ? 1 : 0),
-        separatorBuilder: (context, index) => const Divider(height: 1),
+        separatorBuilder: (context, index) => const Divider(height: 1, indent: 16, endIndent: 16),
         itemBuilder: (context, index) {
           if (index >= videos.length) {
             return Padding(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(20),
               child: Center(
                 child: isLoadingMore
-                    ? const CircularProgressIndicator()
-                    : const Text('No more videos'),
+                    ? const SizedBox(
+                        width: 24,
+                        height: 24,
+                        child: CircularProgressIndicator(strokeWidth: 2.5),
+                      )
+                    : Text(
+                        'End of videos',
+                        style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                      ),
               ),
             );
           }
@@ -273,41 +353,79 @@ class _VideosTab extends StatelessWidget {
           return InkWell(
             onTap: () => Navigator.of(context).push(PlayerScreen.route(v.id.value, title: v.title)),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   SizedBox(
-                    width: 168,
+                    width: 148,
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(12),
                       child: AspectRatio(
                         aspectRatio: 16 / 9,
-                        child: CachedNetworkImage(
-                          imageUrl: v.thumbnails.highResUrl,
-                          fit: BoxFit.cover,
-                          placeholder: (context, url) => Container(color: Colors.grey[300]),
-                          errorWidget: (context, url, error) =>
-                              Container(color: Colors.grey[300]),
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            CachedNetworkImage(
+                              imageUrl: v.thumbnails.highResUrl,
+                              fit: BoxFit.cover,
+                              placeholder: (context, url) =>
+                                  Container(color: scheme.surfaceContainerHighest),
+                              errorWidget: (context, url, error) => Container(
+                                color: scheme.surfaceContainerHighest,
+                                child: Icon(
+                                  Icons.broken_image_outlined,
+                                  size: 24,
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                            if (v.duration != null)
+                              Positioned(
+                                right: 6,
+                                bottom: 6,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: Colors.black.withValues(alpha: 0.75),
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: Text(
+                                    _fmtDuration(v.duration),
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
                         ),
                       ),
                     ),
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 14),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(v.title,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                        Text(
+                          v.title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: text.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w600,
+                            height: 1.3,
+                          ),
+                        ),
                         const SizedBox(height: 4),
-                        Text('${_fmtViews(v.engagement.viewCount)} • ${_fmtDuration(v.duration)}',
-                            style: TextStyle(fontSize: 12, color: Colors.grey[600])),
-                        if (v.uploadDate != null)
-                          Text(_fmtDate(v.uploadDate!),
-                              style: TextStyle(fontSize: 12, color: Colors.grey[600])),
+                        Text(
+                          '${_fmtViews(v.engagement.viewCount)}${v.uploadDate != null ? ' • ${_fmtDate(v.uploadDate!)}' : ''}',
+                          style: text.bodySmall?.copyWith(
+                            color: scheme.onSurfaceVariant.withValues(alpha: 0.8),
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -343,34 +461,104 @@ class _AboutTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final text = theme.textTheme;
+
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        // Description Card
         if (detail.description != null && detail.description!.isNotEmpty) ...[
-          const Text('Description', style: TextStyle(fontWeight: FontWeight.bold)),
-          const SizedBox(height: 8),
-          Text(detail.description!, style: const TextStyle(fontSize: 13, height: 1.5)),
-          const Divider(height: 32),
-        ],
-        _RowInfo(label: 'Subscribers', value: detail.subscriberCount?.toString() ?? '-'),
-        const SizedBox(height: 12),
-        _RowInfo(label: 'Total views', value: detail.viewCount?.toString() ?? '-'),
-        const SizedBox(height: 12),
-        _RowInfo(label: 'Joined', value: detail.joinDate ?? '-'),
-        const SizedBox(height: 12),
-        _RowInfo(label: 'Country', value: detail.country ?? '-'),
-        if (detail.links.isNotEmpty) ...[
-          const Divider(height: 32),
-          const Text('Links', style: TextStyle(fontWeight: FontWeight.bold)),
-          const SizedBox(height: 8),
-          for (final link in detail.links)
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.link_rounded),
-              title: Text(link.title, style: const TextStyle(fontSize: 13)),
-              subtitle: Text(link.url.toString(),
-                  style: TextStyle(fontSize: 12, color: Colors.grey[600])),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'About Channel',
+                    style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    detail.description!,
+                    style: text.bodyMedium?.copyWith(color: scheme.onSurface, height: 1.5),
+                  ),
+                ],
+              ),
             ),
+          ),
+          const SizedBox(height: 12),
+        ],
+
+        // Channel Stats Card
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Stats & Info', style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+                const SizedBox(height: 12),
+                _RowInfo(
+                  icon: Icons.people_outline_rounded,
+                  label: 'Subscribers',
+                  value: detail.subscriberCount != null ? '${detail.subscriberCount}' : 'Hidden',
+                ),
+                if (detail.viewCount != null) ...[
+                  const Divider(height: 16),
+                  _RowInfo(
+                    icon: Icons.visibility_outlined,
+                    label: 'Total views',
+                    value: '${detail.viewCount}',
+                  ),
+                ],
+                if (detail.joinDate != null) ...[
+                  const Divider(height: 16),
+                  _RowInfo(
+                    icon: Icons.calendar_today_outlined,
+                    label: 'Joined',
+                    value: detail.joinDate!,
+                  ),
+                ],
+                if (detail.country != null) ...[
+                  const Divider(height: 16),
+                  _RowInfo(icon: Icons.public_outlined, label: 'Country', value: detail.country!),
+                ],
+              ],
+            ),
+          ),
+        ),
+
+        // Links Card
+        if (detail.links.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Links', style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 8),
+                  for (final link in detail.links)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: Icon(Icons.link_rounded, color: scheme.primary),
+                      title: Text(
+                        link.title,
+                        style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+                      ),
+                      subtitle: Text(
+                        link.url.toString(),
+                        style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
         ],
       ],
     );
@@ -378,17 +566,23 @@ class _AboutTab extends StatelessWidget {
 }
 
 class _RowInfo extends StatelessWidget {
-  const _RowInfo({required this.label, required this.value});
+  const _RowInfo({required this.icon, required this.label, required this.value});
+  final IconData icon;
   final String label;
   final String value;
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+
     return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SizedBox(width: 110, child: Text(label, style: TextStyle(color: Colors.grey[600], fontSize: 13))),
-        Expanded(child: Text(value, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500))),
+        Icon(icon, size: 18, color: scheme.onSurfaceVariant),
+        const SizedBox(width: 10),
+        Text(label, style: text.bodyMedium?.copyWith(color: scheme.onSurfaceVariant)),
+        const Spacer(),
+        Text(value, style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
       ],
     );
   }
@@ -401,22 +595,36 @@ class _ErrorView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.error_outline_rounded, size: 64, color: Colors.red[300]),
-            const SizedBox(height: 16),
-            const Text('Failed to load channel', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+            Container(
+              width: 72,
+              height: 72,
+              decoration: BoxDecoration(color: scheme.errorContainer, shape: BoxShape.circle),
+              child: Icon(Icons.error_outline_rounded, size: 36, color: scheme.onErrorContainer),
+            ),
+            const SizedBox(height: 18),
+            const Text(
+              'Failed to load channel',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+            ),
             const SizedBox(height: 8),
-            Text(message, style: TextStyle(color: Colors.grey[600], fontSize: 13), textAlign: TextAlign.center),
-            const SizedBox(height: 20),
+            Text(
+              message,
+              style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 24),
             FilledButton.icon(
               onPressed: () =>
                   context.read<ChannelDetailBloc>().add(ChannelDetailRequested(channelId)),
-              icon: const Icon(Icons.refresh_rounded),
+              icon: const Icon(Icons.refresh_rounded, size: 18),
               label: const Text('Retry'),
             ),
           ],
@@ -437,7 +645,15 @@ class _SliverTabBarDelegate extends SliverPersistentHeaderDelegate {
 
   @override
   Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) {
-    return Container(color: Theme.of(context).scaffoldBackgroundColor, child: tabBar);
+    return Container(
+      decoration: BoxDecoration(
+        color: Theme.of(context).scaffoldBackgroundColor,
+        border: Border(
+          bottom: BorderSide(color: Theme.of(context).colorScheme.outlineVariant, width: 1),
+        ),
+      ),
+      child: tabBar,
+    );
   }
 
   @override
@@ -456,43 +672,71 @@ class _SubscribeButton extends StatelessWidget {
     if (saved) {
       bloc.add(RemoveChannelRequested(channel.channelId));
       messenger.showSnackBar(
-        SnackBar(content: Text('Unsubscribed from ${channel.title}')),
+        SnackBar(
+          content: Text('Unsubscribed from ${channel.title}'),
+          duration: const Duration(seconds: 2),
+        ),
       );
     } else {
-      bloc.add(SaveChannelRequested(SavedChannel(
-        channelId: channel.channelId,
-        title: channel.title,
-        logoUrl: channel.logoUrl,
-        bannerUrl: channel.bannerUrl,
-        subscriberCount: channel.subscriberCount,
-        savedAt: DateTime.now(),
-      )));
+      bloc.add(
+        SaveChannelRequested(
+          SavedChannel(
+            channelId: channel.channelId,
+            title: channel.title,
+            logoUrl: channel.logoUrl,
+            bannerUrl: channel.bannerUrl,
+            subscriberCount: channel.subscriberCount,
+            savedAt: DateTime.now(),
+          ),
+        ),
+      );
       messenger.showSnackBar(
-        SnackBar(content: Text('Subscribed to ${channel.title}')),
+        SnackBar(
+          content: Text('Subscribed to ${channel.title}'),
+          duration: const Duration(seconds: 2),
+        ),
       );
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+
     return BlocBuilder<SavedChannelsBloc, SavedChannelsState>(
       builder: (context, state) {
         final saved = state.isSaved(channel.channelId);
-        return saved
-            ? FilledButton.icon(
-                onPressed: () => _toggle(context),
-                icon: const Icon(Icons.subscriptions_outlined),
-                label: const Text('Subscribed'),
-                style: FilledButton.styleFrom(
-                  foregroundColor: Colors.grey[600],
-                  backgroundColor: Colors.grey[200],
+        return SizedBox(
+          height: 36,
+          child: saved
+              ? OutlinedButton(
+                  onPressed: () => _toggle(context),
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    side: BorderSide(color: scheme.outlineVariant),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+                  ),
+                  child: Text(
+                    'Subscribed',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                )
+              : FilledButton(
+                  onPressed: () => _toggle(context),
+                  style: FilledButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+                  ),
+                  child: const Text(
+                    'Subscribe',
+                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                  ),
                 ),
-              )
-            : FilledButton.icon(
-                onPressed: () => _toggle(context),
-                icon: const Icon(Icons.subscriptions_rounded),
-                label: const Text('Subscribe'),
-              );
+        );
       },
     );
   }
