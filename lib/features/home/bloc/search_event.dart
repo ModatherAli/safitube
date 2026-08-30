@@ -13,6 +13,10 @@ class SearchRequested extends SearchEvent {
   List<Object?> get props => [query];
 }
 
+class SearchNextPageRequested extends SearchEvent {
+  const SearchNextPageRequested();
+}
+
 class SearchCleared extends SearchEvent {
   const SearchCleared();
 }

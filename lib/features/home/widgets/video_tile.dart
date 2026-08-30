@@ -7,11 +7,22 @@ class VideoTile extends StatelessWidget {
   final VideoSearchItem item;
   final VoidCallback? onTap;
 
+  static List<String> _getThumbnailCandidates(String videoId, String mainUrl) {
+    return [
+      if (mainUrl.isNotEmpty) mainUrl,
+      'https://i.ytimg.com/vi/$videoId/hqdefault.jpg',
+      'https://i.ytimg.com/vi/$videoId/mqdefault.jpg',
+      'https://img.youtube.com/vi/$videoId/hqdefault.jpg',
+      'https://img.youtube.com/vi/$videoId/mqdefault.jpg',
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final text = theme.textTheme;
+    final thumbnails = _getThumbnailCandidates(item.videoId, item.thumbnailUrl);
 
     return InkWell(
       onTap: onTap,
@@ -30,20 +41,10 @@ class VideoTile extends StatelessWidget {
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
-                      CachedNetworkImage(
-                        imageUrl: item.thumbnailUrl,
-                        fit: BoxFit.cover,
-                        placeholder: (context, url) => Container(
-                          color: scheme.surfaceContainerHighest,
-                        ),
-                        errorWidget: (context, url, error) => Container(
-                          color: scheme.surfaceContainerHighest,
-                          child: Icon(
-                            Icons.broken_image_outlined,
-                            size: 24,
-                            color: scheme.onSurfaceVariant,
-                          ),
-                        ),
+                      _ResilientThumbnail(
+                        candidates: thumbnails,
+                        surfaceContainer: scheme.surfaceContainerHighest,
+                        iconColor: scheme.onSurfaceVariant,
                       ),
                       if (item.durationLabel.isNotEmpty)
                         Positioned(
@@ -167,5 +168,56 @@ class VideoTile extends StatelessWidget {
       return '${(views / 1000).toStringAsFixed(1)}K views';
     }
     return '$views views';
+  }
+}
+
+class _ResilientThumbnail extends StatefulWidget {
+  const _ResilientThumbnail({
+    required this.candidates,
+    required this.surfaceContainer,
+    required this.iconColor,
+  });
+
+  final List<String> candidates;
+  final Color surfaceContainer;
+  final Color iconColor;
+
+  @override
+  State<_ResilientThumbnail> createState() => _ResilientThumbnailState();
+}
+
+class _ResilientThumbnailState extends State<_ResilientThumbnail> {
+  int _currentIndex = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    if (_currentIndex >= widget.candidates.length) {
+      return Container(
+        color: widget.surfaceContainer,
+        child: Icon(
+          Icons.broken_image_outlined,
+          size: 24,
+          color: widget.iconColor,
+        ),
+      );
+    }
+
+    final url = widget.candidates[_currentIndex];
+    return CachedNetworkImage(
+      key: ValueKey(url),
+      imageUrl: url,
+      fit: BoxFit.cover,
+      placeholder: (context, url) => Container(
+        color: widget.surfaceContainer,
+      ),
+      errorWidget: (context, url, error) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            setState(() => _currentIndex++);
+          }
+        });
+        return Container(color: widget.surfaceContainer);
+      },
+    );
   }
 }

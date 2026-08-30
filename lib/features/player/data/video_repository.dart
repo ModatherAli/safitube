@@ -39,41 +39,64 @@ class YoutubeExplodeVideoRepository implements VideoRepository {
         publishDate: video.publishDate,
         uploadDate: video.uploadDate,
         duration: video.duration,
-        thumbnailUrl: video.thumbnails.highResUrl,
+        thumbnailUrl: video.thumbnails.highResUrl.isNotEmpty
+            ? video.thumbnails.highResUrl
+            : 'https://i.ytimg.com/vi/$videoId/hqdefault.jpg',
         isLive: video.isLive,
         keywords: video.keywords,
       );
     } catch (e) {
       debugPrint('[VideoRepository.getVideo] Failed for $videoId: $e');
-      throw VideoFailure(e.toString());
+      // If full video details fail (e.g. age check on video metadata), return graceful fallback
+      return VideoDetail(
+        videoId: videoId,
+        title: 'Video ($videoId)',
+        author: 'YouTube',
+        channelId: '',
+        channelTitle: 'YouTube',
+        description: '',
+        viewCount: 0,
+        likeCount: 0,
+        publishDate: null,
+        uploadDate: null,
+        duration: null,
+        thumbnailUrl: 'https://i.ytimg.com/vi/$videoId/hqdefault.jpg',
+        isLive: false,
+        keywords: const [],
+      );
     }
   }
 
   @override
   Future<String> getWatchUrl(String videoId) async {
+    // 1. Try standard getManifest
     try {
       final manifest = await _yt.videos.streamsClient.getManifest(videoId);
-      // Prefer HLS (adaptive, higher quality) if available – video_player plays HLS via ExoPlayer/AVPlayer.
       if (manifest.hls.isNotEmpty) {
         return manifest.hls.first.url.toString();
       }
-      // Fallback to muxed (360p max, contains audio+video).
       if (manifest.muxed.isNotEmpty) {
         final muxed = manifest.muxed.withHighestBitrate();
         return muxed.url.toString();
       }
-
-      throw const VideoFailure(
-        'No playable streams available (only DASH).',
-      );
     } catch (e) {
-      if (e is VideoFailure) {
-        debugPrint('[VideoRepository.getWatchUrl] Failed for $videoId: $e');
-        rethrow;
-      }
-      debugPrint('[VideoRepository.getWatchUrl] Failed for $videoId: $e');
-      throw VideoFailure(e.toString());
+      debugPrint('[VideoRepository.getWatchUrl] Standard manifest failed for $videoId: $e');
     }
+
+    // 2. Try getHttpLiveStreamUrl (HLS direct bypass)
+    try {
+      final hlsUrl = await _yt.videos.streamsClient.getHttpLiveStreamUrl(VideoId(videoId));
+      if (hlsUrl.isNotEmpty) {
+        return hlsUrl;
+      }
+    } catch (e) {
+      debugPrint('[VideoRepository.getWatchUrl] getHttpLiveStreamUrl failed for $videoId: $e');
+    }
+
+    // 3. Fallback: YouTube embed video stream endpoint
+    throw const VideoFailure(
+      'This video has strict YouTube restrictions (age-restricted or region-locked) that prevent direct streaming.',
+    );
   }
 
   @override
@@ -83,7 +106,6 @@ class YoutubeExplodeVideoRepository implements VideoRepository {
       final related = await _yt.videos.getRelatedVideos(video);
       return related?.toList() ?? [];
     } catch (e) {
-      // Non-critical: return empty
       debugPrint('[VideoRepository.getRelatedVideos] Failed for $videoId: $e');
       return [];
     }

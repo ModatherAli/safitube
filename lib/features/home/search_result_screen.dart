@@ -28,8 +28,9 @@ class SearchResultScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return BlocProvider(
-      create: (context) => SearchBloc(repository: YoutubeExplodeRepository())
-        ..add(SearchRequested(query)),
+      create: (context) =>
+          SearchBloc(repository: YoutubeExplodeRepository())
+            ..add(SearchRequested(query)),
       child: SearchResultView(initialQuery: query),
     );
   }
@@ -45,6 +46,8 @@ class SearchResultView extends StatefulWidget {
 
 class _SearchResultViewState extends State<SearchResultView> {
   late final TextEditingController _controller;
+  late final FocusNode _focusNode;
+  late final ScrollController _scrollController;
   late String _currentQuery;
   SearchFilter _selectedFilter = SearchFilter.all;
 
@@ -53,21 +56,38 @@ class _SearchResultViewState extends State<SearchResultView> {
     super.initState();
     _currentQuery = widget.initialQuery;
     _controller = TextEditingController(text: widget.initialQuery);
+    _focusNode = FocusNode();
+    _scrollController = ScrollController()..addListener(_onScroll);
   }
 
   @override
   void dispose() {
     _controller.dispose();
+    _focusNode.dispose();
+    _scrollController.dispose();
     super.dispose();
+  }
+
+  void _onScroll() {
+    // Trigger next page when within 300px of the bottom.
+    if (_scrollController.position.pixels >=
+        _scrollController.position.maxScrollExtent - 300) {
+      context.read<SearchBloc>().add(const SearchNextPageRequested());
+    }
   }
 
   void _onSearchSubmitted(String query) {
     final trimmed = query.trim();
-    if (trimmed.isEmpty || trimmed == _currentQuery) return;
+    if (trimmed.isEmpty || trimmed == _currentQuery) {
+      _focusNode.unfocus();
+      return;
+    }
     setState(() {
       _currentQuery = trimmed;
+      _selectedFilter = SearchFilter.all;
     });
     SearchHistoryStore.add(trimmed);
+    _focusNode.unfocus();
     context.read<SearchBloc>().add(SearchRequested(trimmed));
   }
 
@@ -77,42 +97,8 @@ class _SearchResultViewState extends State<SearchResultView> {
     final scheme = theme.colorScheme;
 
     return Scaffold(
-      appBar: AppBar(
-        titleSpacing: 0,
-        title: Container(
-          height: 42,
-          margin: const EdgeInsets.only(right: 16),
-          decoration: BoxDecoration(
-            color: scheme.surfaceContainerHighest,
-            borderRadius: BorderRadius.circular(21),
-            border: Border.all(color: scheme.outlineVariant),
-          ),
-          child: TextField(
-            controller: _controller,
-            textInputAction: TextInputAction.search,
-            onSubmitted: _onSearchSubmitted,
-            style: const TextStyle(fontSize: 14),
-            decoration: InputDecoration(
-              hintText: 'Search...',
-              contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-              border: InputBorder.none,
-              enabledBorder: InputBorder.none,
-              focusedBorder: InputBorder.none,
-              filled: false,
-              suffixIcon: ValueListenableBuilder<TextEditingValue>(
-                valueListenable: _controller,
-                builder: (context, value, child) {
-                  if (value.text.isEmpty) return const SizedBox.shrink();
-                  return IconButton(
-                    icon: const Icon(Icons.close_rounded, size: 18),
-                    onPressed: () => _controller.clear(),
-                  );
-                },
-              ),
-            ),
-          ),
-        ),
-      ),
+      backgroundColor: theme.scaffoldBackgroundColor,
+      appBar: _buildAppBar(scheme, theme),
       body: BlocBuilder<SearchBloc, SearchState>(
         builder: (context, state) {
           switch (state.status) {
@@ -128,15 +114,41 @@ class _SearchResultViewState extends State<SearchResultView> {
               if (state.items.isEmpty) {
                 return _EmptyView(query: _currentQuery);
               }
-              return _buildSuccessContent(state.items);
+              return _buildSuccessContent(state);
           }
         },
       ),
     );
   }
 
+  PreferredSizeWidget _buildAppBar(ColorScheme scheme, ThemeData theme) {
+    return AppBar(
+      backgroundColor: theme.scaffoldBackgroundColor,
+      elevation: 0,
+      scrolledUnderElevation: 1,
+      shadowColor: scheme.shadow.withValues(alpha: 0.1),
+      titleSpacing: 0,
+      leading: IconButton(
+        icon: Icon(Icons.arrow_back_rounded, color: scheme.onSurface),
+        onPressed: () => Navigator.of(context).pop(),
+        splashRadius: 20,
+      ),
+      title: Padding(
+        padding: const EdgeInsets.only(right: 16),
+        child: _SearchTextField(
+          controller: _controller,
+          focusNode: _focusNode,
+          onSubmitted: _onSearchSubmitted,
+          scheme: scheme,
+          theme: theme,
+        ),
+      ),
+    );
+  }
+
   Widget _buildSkeletonLoader() {
     return ListView.builder(
+      padding: const EdgeInsets.only(top: 4),
       itemCount: 8,
       physics: const NeverScrollableScrollPhysics(),
       itemBuilder: (context, index) {
@@ -145,11 +157,11 @@ class _SearchResultViewState extends State<SearchResultView> {
     );
   }
 
-  Widget _buildSuccessContent(List<SearchItem> items) {
-    final videoCount = items.whereType<VideoSearchItem>().length;
-    final channelCount = items.whereType<ChannelSearchItem>().length;
+  Widget _buildSuccessContent(SearchState state) {
+    final videoCount = state.items.whereType<VideoSearchItem>().length;
+    final channelCount = state.items.whereType<ChannelSearchItem>().length;
 
-    final filteredItems = items.where((item) {
+    final filteredItems = state.items.where((item) {
       return switch (_selectedFilter) {
         SearchFilter.all => true,
         SearchFilter.videos => item is VideoSearchItem,
@@ -159,50 +171,54 @@ class _SearchResultViewState extends State<SearchResultView> {
 
     return Column(
       children: [
-        // Filter bar
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          child: Row(
-            children: [
-              _buildFilterChip(
-                label: 'All',
-                filter: SearchFilter.all,
-                count: items.length,
-              ),
-              const SizedBox(width: 8),
-              if (videoCount > 0)
-                _buildFilterChip(
-                  label: 'Videos',
-                  filter: SearchFilter.videos,
-                  count: videoCount,
-                ),
-              const SizedBox(width: 8),
-              if (channelCount > 0)
-                _buildFilterChip(
-                  label: 'Channels',
-                  filter: SearchFilter.channels,
-                  count: channelCount,
-                ),
-            ],
-          ),
+        // ── Filter chips ──────────────────────────────────────────
+        _FilterBar(
+          selectedFilter: _selectedFilter,
+          totalCount: state.items.length,
+          videoCount: videoCount,
+          channelCount: channelCount,
+          onFilterChanged: (f) => setState(() => _selectedFilter = f),
         ),
         const Divider(height: 1),
 
-        // Result list
+        // ── Results list ──────────────────────────────────────────
         Expanded(
           child: filteredItems.isEmpty
               ? _EmptyFilterView(filterName: _selectedFilter.name)
               : ListView.separated(
-                  itemCount: filteredItems.length,
+                  controller: _scrollController,
+                  padding: const EdgeInsets.only(bottom: 20),
+                  itemCount: filteredItems.length +
+                      (state.isLoadingMore || state.hasMore ? 1 : 0),
                   separatorBuilder: (context, index) =>
                       const Divider(height: 1, indent: 16, endIndent: 16),
                   itemBuilder: (context, index) {
+                    if (index >= filteredItems.length) {
+                      // Footer: spinner while loading more, subtle hint otherwise
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 20),
+                        child: Center(
+                          child: state.isLoadingMore
+                              ? const SizedBox(
+                                  width: 26,
+                                  height: 26,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2.5,
+                                  ),
+                                )
+                              : const SizedBox(height: 26),
+                        ),
+                      );
+                    }
                     final item = filteredItems[index];
                     return switch (item) {
                       VideoSearchItem() => VideoTile(
                           item: item,
                           onTap: () => Navigator.of(context).push(
-                            PlayerScreen.route(item.videoId, title: item.title),
+                            PlayerScreen.route(
+                              item.videoId,
+                              title: item.title,
+                            ),
                           ),
                         ),
                       ChannelSearchItem() => ChannelTile(
@@ -218,41 +234,226 @@ class _SearchResultViewState extends State<SearchResultView> {
       ],
     );
   }
+}
 
-  Widget _buildFilterChip({
-    required String label,
-    required SearchFilter filter,
-    required int count,
-  }) {
-    final isSelected = _selectedFilter == filter;
+// ─────────────────────────────────────────────────────────────────────────────
+// Refined search text field
+// ─────────────────────────────────────────────────────────────────────────────
+class _SearchTextField extends StatelessWidget {
+  const _SearchTextField({
+    required this.controller,
+    required this.focusNode,
+    required this.onSubmitted,
+    required this.scheme,
+    required this.theme,
+  });
+
+  final TextEditingController controller;
+  final FocusNode focusNode;
+  final ValueChanged<String> onSubmitted;
+  final ColorScheme scheme;
+  final ThemeData theme;
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<TextEditingValue>(
+      valueListenable: controller,
+      builder: (context, value, child) {
+        return AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          height: 44,
+          decoration: BoxDecoration(
+            color: focusNode.hasFocus
+                ? scheme.surface
+                : scheme.surfaceContainerHighest,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: focusNode.hasFocus
+                  ? scheme.primary.withValues(alpha: 0.7)
+                  : scheme.outlineVariant,
+              width: focusNode.hasFocus ? 1.5 : 1.0,
+            ),
+            boxShadow: focusNode.hasFocus
+                ? [
+                    BoxShadow(
+                      color: scheme.primary.withValues(alpha: 0.08),
+                      blurRadius: 8,
+                      offset: const Offset(0, 2),
+                    ),
+                  ]
+                : null,
+          ),
+          child: Focus(
+            onFocusChange: (hasFocus) {
+              // Rebuild AnimatedContainer on focus change.
+              (context as Element).markNeedsBuild();
+            },
+            child: TextField(
+              controller: controller,
+              focusNode: focusNode,
+              textInputAction: TextInputAction.search,
+              onSubmitted: onSubmitted,
+              cursorColor: scheme.primary,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                fontWeight: FontWeight.w500,
+                fontSize: 15,
+              ),
+              decoration: InputDecoration(
+                hintText: 'Search YouTube…',
+                hintStyle: theme.textTheme.bodyMedium?.copyWith(
+                  color: scheme.onSurfaceVariant.withValues(alpha: 0.6),
+                  fontSize: 15,
+                ),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 0,
+                  vertical: 10,
+                ),
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                filled: false,
+                prefixIcon: Icon(
+                  Icons.search_rounded,
+                  size: 20,
+                  color: focusNode.hasFocus
+                      ? scheme.primary
+                      : scheme.onSurfaceVariant,
+                ),
+                suffixIcon: value.text.isNotEmpty
+                    ? IconButton(
+                        icon: Icon(
+                          Icons.close_rounded,
+                          size: 18,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                        splashRadius: 16,
+                        onPressed: () => controller.clear(),
+                      )
+                    : null,
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Filter bar
+// ─────────────────────────────────────────────────────────────────────────────
+class _FilterBar extends StatelessWidget {
+  const _FilterBar({
+    required this.selectedFilter,
+    required this.totalCount,
+    required this.videoCount,
+    required this.channelCount,
+    required this.onFilterChanged,
+  });
+
+  final SearchFilter selectedFilter;
+  final int totalCount;
+  final int videoCount;
+  final int channelCount;
+  final ValueChanged<SearchFilter> onFilterChanged;
+
+  @override
+  Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
 
-    return ChoiceChip(
-      label: Text('$label ($count)'),
-      selected: isSelected,
-      onSelected: (selected) {
-        if (selected) {
-          setState(() => _selectedFilter = filter);
-        }
-      },
-      showCheckmark: false,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-      ),
-      side: BorderSide(
-        color: isSelected ? scheme.primary : scheme.outlineVariant,
-      ),
-      backgroundColor: scheme.surface,
-      selectedColor: scheme.primaryContainer,
-      labelStyle: TextStyle(
-        fontSize: 12,
-        fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-        color: isSelected ? scheme.onPrimaryContainer : scheme.onSurfaceVariant,
+    return SizedBox(
+      height: 48,
+      child: ListView(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        scrollDirection: Axis.horizontal,
+        children: [
+          _Chip(
+            label: 'All',
+            count: totalCount,
+            isSelected: selectedFilter == SearchFilter.all,
+            onTap: () => onFilterChanged(SearchFilter.all),
+            scheme: scheme,
+          ),
+          const SizedBox(width: 8),
+          if (videoCount > 0) ...[
+            _Chip(
+              label: 'Videos',
+              count: videoCount,
+              isSelected: selectedFilter == SearchFilter.videos,
+              onTap: () => onFilterChanged(SearchFilter.videos),
+              scheme: scheme,
+            ),
+            const SizedBox(width: 8),
+          ],
+          if (channelCount > 0)
+            _Chip(
+              label: 'Channels',
+              count: channelCount,
+              isSelected: selectedFilter == SearchFilter.channels,
+              onTap: () => onFilterChanged(SearchFilter.channels),
+              scheme: scheme,
+            ),
+        ],
       ),
     );
   }
 }
 
+class _Chip extends StatelessWidget {
+  const _Chip({
+    required this.label,
+    required this.count,
+    required this.isSelected,
+    required this.onTap,
+    required this.scheme,
+  });
+
+  final String label;
+  final int count;
+  final bool isSelected;
+  final VoidCallback onTap;
+  final ColorScheme scheme;
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: Alignment.center,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        child: GestureDetector(
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+            decoration: BoxDecoration(
+              color: isSelected ? scheme.primary : Colors.transparent,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(
+                color: isSelected ? scheme.primary : scheme.outlineVariant,
+                width: 1.2,
+              ),
+            ),
+            child: Text(
+              '$label  $count',
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight:
+                    isSelected ? FontWeight.w700 : FontWeight.w500,
+                color: isSelected
+                    ? scheme.onPrimary
+                    : scheme.onSurfaceVariant,
+                letterSpacing: 0.1,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Empty / Error states
+// ─────────────────────────────────────────────────────────────────────────────
 class _EmptyView extends StatelessWidget {
   const _EmptyView({required this.query});
   final String query;
@@ -283,13 +484,19 @@ class _EmptyView extends StatelessWidget {
             const SizedBox(height: 20),
             Text(
               'No results for "$query"',
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+              style: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+              ),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 8),
             Text(
-              'Try checking for typos or searching for different keywords.',
-              style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
+              'Try checking for typos or using different keywords.',
+              style: TextStyle(
+                color: scheme.onSurfaceVariant,
+                fontSize: 13,
+              ),
               textAlign: TextAlign.center,
             ),
           ],
@@ -356,7 +563,10 @@ class _ErrorView extends StatelessWidget {
             const SizedBox(height: 8),
             Text(
               message,
-              style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
+              style: TextStyle(
+                color: scheme.onSurfaceVariant,
+                fontSize: 13,
+              ),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 24),

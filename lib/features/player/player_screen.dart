@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 
 import '../../core/widgets/shimmer_loading.dart';
@@ -31,7 +32,8 @@ class PlayerScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return BlocProvider(
       create: (context) =>
-          PlayerBloc(repository: YoutubeExplodeVideoRepository())..add(PlayerRequested(videoId)),
+          PlayerBloc(repository: YoutubeExplodeVideoRepository())
+            ..add(PlayerRequested(videoId)),
       child: PlayerView(videoId: videoId, initialTitle: initialTitle),
     );
   }
@@ -50,7 +52,9 @@ class _PlayerViewState extends State<PlayerView> {
   bool _expanded = false;
 
   void _copyLink(String videoId) {
-    Clipboard.setData(ClipboardData(text: 'https://www.youtube.com/watch?v=$videoId'));
+    Clipboard.setData(
+      ClipboardData(text: 'https://www.youtube.com/watch?v=$videoId'),
+    );
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
         content: Text('Video link copied to clipboard'),
@@ -69,7 +73,8 @@ class _PlayerViewState extends State<PlayerView> {
       appBar: AppBar(
         title: BlocBuilder<PlayerBloc, PlayerState>(
           builder: (context, state) {
-            final title = state.detail?.title ?? widget.initialTitle ?? 'Playing Video';
+            final title =
+                state.detail?.title ?? widget.initialTitle ?? 'Playing Video';
             return Text(
               title,
               maxLines: 1,
@@ -93,7 +98,10 @@ class _PlayerViewState extends State<PlayerView> {
             case PlayerStatus.loading:
               return Column(
                 children: [
-                  const AspectRatio(aspectRatio: 16 / 9, child: ShimmerBox(borderRadius: 0)),
+                  const AspectRatio(
+                    aspectRatio: 16 / 9,
+                    child: ShimmerBox(borderRadius: 0),
+                  ),
                   Expanded(
                     child: ListView.builder(
                       itemCount: 4,
@@ -143,16 +151,22 @@ class _PlayerViewState extends State<PlayerView> {
                             children: [
                               Text(
                                 _formatViews(detail.viewCount),
-                                style: text.bodySmall?.copyWith(fontWeight: FontWeight.w500),
+                                style: text.bodySmall?.copyWith(
+                                  fontWeight: FontWeight.w500,
+                                ),
                               ),
                               if (detail.uploadDate != null) ...[
                                 const Text(' • '),
-                                Text(_formatDate(detail.uploadDate!), style: text.bodySmall),
+                                Text(
+                                  _formatDate(detail.uploadDate!),
+                                  style: text.bodySmall,
+                                ),
                               ],
                               if (detail.isLive) ...[
                                 const SizedBox(width: 8),
                                 Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 6, vertical: 2),
                                   decoration: BoxDecoration(
                                     color: const Color(0xFFFF3B30),
                                     borderRadius: BorderRadius.circular(4),
@@ -173,7 +187,10 @@ class _PlayerViewState extends State<PlayerView> {
 
                           // Channel Row & Subscribe
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 10,
+                            ),
                             decoration: BoxDecoration(
                               color: scheme.surfaceContainerHighest,
                               borderRadius: BorderRadius.circular(16),
@@ -181,9 +198,9 @@ class _PlayerViewState extends State<PlayerView> {
                             child: Row(
                               children: [
                                 InkWell(
-                                  onTap: () => Navigator.of(
-                                    context,
-                                  ).push(ChannelDetailScreen.route(detail.channelId)),
+                                  onTap: () => Navigator.of(context).push(
+                                    ChannelDetailScreen.route(detail.channelId),
+                                  ),
                                   borderRadius: BorderRadius.circular(20),
                                   child: Container(
                                     width: 40,
@@ -195,7 +212,8 @@ class _PlayerViewState extends State<PlayerView> {
                                     child: Center(
                                       child: Text(
                                         detail.channelTitle.isNotEmpty
-                                            ? detail.channelTitle[0].toUpperCase()
+                                            ? detail.channelTitle[0]
+                                                .toUpperCase()
                                             : '?',
                                         style: TextStyle(
                                           fontWeight: FontWeight.w700,
@@ -209,11 +227,12 @@ class _PlayerViewState extends State<PlayerView> {
                                 const SizedBox(width: 12),
                                 Expanded(
                                   child: InkWell(
-                                    onTap: () => Navigator.of(
-                                      context,
-                                    ).push(ChannelDetailScreen.route(detail.channelId)),
+                                    onTap: () => Navigator.of(context).push(
+                                      ChannelDetailScreen.route(detail.channelId),
+                                    ),
                                     child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
                                       children: [
                                         Text(
                                           detail.channelTitle,
@@ -246,22 +265,29 @@ class _PlayerViewState extends State<PlayerView> {
                               color: scheme.surface,
                               borderRadius: BorderRadius.circular(14),
                               child: InkWell(
-                                onTap: () => setState(() => _expanded = !_expanded),
+                                onTap: () =>
+                                    setState(() => _expanded = !_expanded),
                                 borderRadius: BorderRadius.circular(14),
                                 child: Container(
                                   width: double.infinity,
                                   padding: const EdgeInsets.all(14),
                                   decoration: BoxDecoration(
                                     borderRadius: BorderRadius.circular(14),
-                                    border: Border.all(color: scheme.outlineVariant, width: 1),
+                                    border: Border.all(
+                                      color: scheme.outlineVariant,
+                                      width: 1,
+                                    ),
                                   ),
                                   child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
                                       Text(
                                         detail.description,
                                         maxLines: _expanded ? null : 2,
-                                        overflow: _expanded ? null : TextOverflow.ellipsis,
+                                        overflow: _expanded
+                                            ? null
+                                            : TextOverflow.ellipsis,
                                         style: text.bodyMedium?.copyWith(
                                           color: scheme.onSurface,
                                           height: 1.45,
@@ -289,10 +315,15 @@ class _PlayerViewState extends State<PlayerView> {
                               children: [
                                 Text(
                                   'Related Videos',
-                                  style: text.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                                  style: text.titleMedium?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                 ),
                                 const Spacer(),
-                                Text('${state.related.length} videos', style: text.bodySmall),
+                                Text(
+                                  '${state.related.length} videos',
+                                  style: text.bodySmall,
+                                ),
                               ],
                             ),
                             const SizedBox(height: 10),
@@ -386,7 +417,9 @@ class _PlayerSubscribeButton extends StatelessWidget {
                   style: OutlinedButton.styleFrom(
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     side: BorderSide(color: scheme.outlineVariant),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(17)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(17),
+                    ),
                   ),
                   child: Text(
                     'Subscribed',
@@ -401,11 +434,16 @@ class _PlayerSubscribeButton extends StatelessWidget {
                   onPressed: () => _toggle(context),
                   style: FilledButton.styleFrom(
                     padding: const EdgeInsets.symmetric(horizontal: 14),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(17)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(17),
+                    ),
                   ),
                   child: const Text(
                     'Subscribe',
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
         );
@@ -426,8 +464,9 @@ class _RelatedTile extends StatelessWidget {
     final thumb = video.thumbnails.highResUrl;
 
     return InkWell(
-      onTap: () =>
-          Navigator.of(context).push(PlayerScreen.route(video.id.value, title: video.title)),
+      onTap: () => Navigator.of(context).push(
+        PlayerScreen.route(video.id.value, title: video.title),
+      ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         child: Row(
@@ -443,16 +482,25 @@ class _RelatedTile extends StatelessWidget {
                     fit: StackFit.expand,
                     children: [
                       CachedNetworkImage(
-                        imageUrl: thumb,
+                        imageUrl: thumb.isNotEmpty
+                            ? thumb
+                            : 'https://i.ytimg.com/vi/${video.id.value}/hqdefault.jpg',
                         fit: BoxFit.cover,
                         placeholder: (context, url) =>
                             Container(color: scheme.surfaceContainerHighest),
-                        errorWidget: (context, url, error) => Container(
-                          color: scheme.surfaceContainerHighest,
-                          child: Icon(
-                            Icons.broken_image_outlined,
-                            size: 24,
-                            color: scheme.onSurfaceVariant,
+                        errorWidget: (context, url, error) => CachedNetworkImage(
+                          imageUrl:
+                              'https://i.ytimg.com/vi/${video.id.value}/hqdefault.jpg',
+                          fit: BoxFit.cover,
+                          placeholder: (context, url) =>
+                              Container(color: scheme.surfaceContainerHighest),
+                          errorWidget: (context, url, error) => Container(
+                            color: scheme.surfaceContainerHighest,
+                            child: Icon(
+                              Icons.broken_image_outlined,
+                              size: 24,
+                              color: scheme.onSurfaceVariant,
+                            ),
                           ),
                         ),
                       ),
@@ -461,7 +509,10 @@ class _RelatedTile extends StatelessWidget {
                           right: 6,
                           bottom: 6,
                           child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
                             decoration: BoxDecoration(
                               color: Colors.black.withValues(alpha: 0.75),
                               borderRadius: BorderRadius.circular(6),
@@ -490,14 +541,19 @@ class _RelatedTile extends StatelessWidget {
                     video.title,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: text.titleSmall?.copyWith(fontWeight: FontWeight.w600, height: 1.3),
+                    style: text.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      height: 1.3,
+                    ),
                   ),
                   const SizedBox(height: 4),
                   Text(
                     video.author,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: text.bodySmall?.copyWith(fontWeight: FontWeight.w500),
+                    style: text.bodySmall?.copyWith(
+                      fontWeight: FontWeight.w500,
+                    ),
                   ),
                   const SizedBox(height: 2),
                   Text(
@@ -536,39 +592,100 @@ class _ErrorView extends StatelessWidget {
   final String videoId;
   final String message;
 
+  Future<void> _openInBrowser(BuildContext context) async {
+    final uri = Uri.parse('https://www.youtube.com/watch?v=$videoId');
+    try {
+      if (await canLaunchUrl(uri)) {
+        await launchUrl(uri, mode: LaunchMode.externalApplication);
+      } else {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Could not open browser')),
+          );
+        }
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to open: $e')),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final isRestriction = message.toLowerCase().contains('restriction') ||
+        message.toLowerCase().contains('age') ||
+        message.toLowerCase().contains('sign in') ||
+        message.toLowerCase().contains('unplayable');
 
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(32),
+        padding: const EdgeInsets.all(28),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Container(
               width: 72,
               height: 72,
-              decoration: BoxDecoration(color: scheme.errorContainer, shape: BoxShape.circle),
-              child: Icon(Icons.error_outline_rounded, size: 36, color: scheme.onErrorContainer),
+              decoration: BoxDecoration(
+                color: isRestriction
+                    ? scheme.primaryContainer
+                    : scheme.errorContainer,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                isRestriction
+                    ? Icons.lock_outline_rounded
+                    : Icons.error_outline_rounded,
+                size: 36,
+                color: isRestriction
+                    ? scheme.onPrimaryContainer
+                    : scheme.onErrorContainer,
+              ),
             ),
             const SizedBox(height: 18),
-            const Text(
-              'Failed to load video',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+            Text(
+              isRestriction
+                ? 'Age-Restricted Video'
+                : 'Failed to load video',
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+              textAlign: TextAlign.center,
             ),
             const SizedBox(height: 8),
             Text(
-              message,
+              isRestriction
+                  ? 'YouTube requires account age verification on their servers to stream this content.'
+                  : message,
               style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 24),
-            FilledButton.icon(
-              onPressed: () => context.read<PlayerBloc>().add(PlayerRetryRequested(videoId)),
-              icon: const Icon(Icons.refresh_rounded, size: 18),
-              label: const Text('Retry'),
-            ),
+            if (isRestriction) ...[
+              FilledButton.icon(
+                onPressed: () => _openInBrowser(context),
+                icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                label: const Text('Watch on YouTube / Browser'),
+              ),
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                onPressed: () => context
+                    .read<PlayerBloc>()
+                    .add(PlayerRetryRequested(videoId)),
+                icon: const Icon(Icons.refresh_rounded, size: 18),
+                label: const Text('Retry Stream'),
+              ),
+            ] else ...[
+              FilledButton.icon(
+                onPressed: () => context
+                    .read<PlayerBloc>()
+                    .add(PlayerRetryRequested(videoId)),
+                icon: const Icon(Icons.refresh_rounded, size: 18),
+                label: const Text('Retry'),
+              ),
+            ],
           ],
         ),
       ),

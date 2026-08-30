@@ -367,16 +367,24 @@ class _VideosTab extends StatelessWidget {
                           fit: StackFit.expand,
                           children: [
                             CachedNetworkImage(
-                              imageUrl: v.thumbnails.highResUrl,
+                              imageUrl: v.thumbnails.highResUrl.isNotEmpty
+                                  ? v.thumbnails.highResUrl
+                                  : 'https://i.ytimg.com/vi/${v.id.value}/hqdefault.jpg',
                               fit: BoxFit.cover,
                               placeholder: (context, url) =>
                                   Container(color: scheme.surfaceContainerHighest),
-                              errorWidget: (context, url, error) => Container(
-                                color: scheme.surfaceContainerHighest,
-                                child: Icon(
-                                  Icons.broken_image_outlined,
-                                  size: 24,
-                                  color: scheme.onSurfaceVariant,
+                              errorWidget: (context, url, error) => CachedNetworkImage(
+                                imageUrl: 'https://i.ytimg.com/vi/${v.id.value}/hqdefault.jpg',
+                                fit: BoxFit.cover,
+                                placeholder: (context, url) =>
+                                    Container(color: scheme.surfaceContainerHighest),
+                                errorWidget: (context, url, error) => Container(
+                                  color: scheme.surfaceContainerHighest,
+                                  child: Icon(
+                                    Icons.broken_image_outlined,
+                                    size: 24,
+                                    color: scheme.onSurfaceVariant,
+                                  ),
                                 ),
                               ),
                             ),
