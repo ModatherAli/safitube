@@ -36,13 +36,11 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget> {
   Future<void> _initialize() async {
     setState(() => _error = null);
     try {
-      final controller = VideoPlayerController.networkUrl(
-        Uri.parse(widget.streamUrl),
-      );
+      final controller = VideoPlayerController.networkUrl(Uri.parse(widget.streamUrl));
       await controller.initialize();
       final chewie = ChewieController(
         videoPlayerController: controller,
-        autoPlay: true,
+        autoPlay: false,
         looping: false,
         allowFullScreen: true,
         allowMuting: true,
@@ -53,20 +51,14 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget> {
           bufferedColor: Colors.white30,
           backgroundColor: Colors.white12,
         ),
-        aspectRatio: controller.value.aspectRatio == 0
-            ? 16 / 9
-            : controller.value.aspectRatio,
+        aspectRatio: controller.value.aspectRatio == 0 ? 16 / 9 : controller.value.aspectRatio,
         errorBuilder: (context, message) => Center(
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(
-                  Icons.error_outline_rounded,
-                  color: Colors.white,
-                  size: 36,
-                ),
+                const Icon(Icons.error_outline_rounded, color: Colors.white, size: 36),
                 const SizedBox(height: 8),
                 Text(
                   'Playback error: $message',
@@ -122,11 +114,7 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget> {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  const Icon(
-                    Icons.error_outline_rounded,
-                    color: Colors.white70,
-                    size: 36,
-                  ),
+                  const Icon(Icons.error_outline_rounded, color: Colors.white70, size: 36),
                   const SizedBox(height: 10),
                   Text(
                     _error!,
@@ -163,10 +151,7 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget> {
             child: SizedBox(
               width: 32,
               height: 32,
-              child: CircularProgressIndicator(
-                color: AppTheme.primary,
-                strokeWidth: 2.5,
-              ),
+              child: CircularProgressIndicator(color: AppTheme.primary, strokeWidth: 2.5),
             ),
           ),
         ),

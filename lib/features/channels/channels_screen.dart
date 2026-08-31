@@ -132,7 +132,9 @@ class _SubscriptionsGrid extends StatelessWidget {
         maxCrossAxisExtent: 140,
         mainAxisSpacing: 12,
         crossAxisSpacing: 12,
-        childAspectRatio: 0.82,
+        // Tall enough for avatar + 2-line title + subscriber line
+        // (0.82 caused a ~15px RenderFlex overflow on 3-column layouts).
+        childAspectRatio: 0.72,
       ),
       itemCount: channels.length,
       itemBuilder: (context, index) {

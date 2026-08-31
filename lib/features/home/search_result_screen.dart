@@ -3,8 +3,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../core/widgets/shimmer_loading.dart';
 import '../channels/channel_detail_screen.dart';
-import '../playlists/playlist_screen.dart';
 import '../player/player_screen.dart';
+import '../playlists/playlist_screen.dart';
 import 'bloc/search_bloc.dart';
 import 'bloc/search_event.dart';
 import 'bloc/search_state.dart';
@@ -22,17 +22,14 @@ class SearchResultScreen extends StatelessWidget {
   final String query;
 
   static Route<void> route(String query) {
-    return MaterialPageRoute(
-      builder: (context) => SearchResultScreen(query: query),
-    );
+    return MaterialPageRoute(builder: (context) => SearchResultScreen(query: query));
   }
 
   @override
   Widget build(BuildContext context) {
     return BlocProvider(
       create: (context) =>
-          SearchBloc(repository: YoutubeExplodeRepository())
-            ..add(SearchRequested(query)),
+          SearchBloc(repository: YoutubeExplodeRepository())..add(SearchRequested(query)),
       child: SearchResultView(initialQuery: query),
     );
   }
@@ -72,8 +69,7 @@ class _SearchResultViewState extends State<SearchResultView> {
 
   void _onScroll() {
     // Trigger next page when within 300px of the bottom.
-    if (_scrollController.position.pixels >=
-        _scrollController.position.maxScrollExtent - 300) {
+    if (_scrollController.position.pixels >= _scrollController.position.maxScrollExtent - 300) {
       context.read<SearchBloc>().add(const SearchNextPageRequested());
     }
   }
@@ -154,9 +150,7 @@ class _SearchResultViewState extends State<SearchResultView> {
       itemCount: 8,
       physics: const NeverScrollableScrollPhysics(),
       itemBuilder: (context, index) {
-        return index == 0
-            ? const ChannelTileSkeleton()
-            : const VideoTileSkeleton();
+        return index == 0 ? const ChannelTileSkeleton() : const VideoTileSkeleton();
       },
     );
   }
@@ -195,9 +189,7 @@ class _SearchResultViewState extends State<SearchResultView> {
               : ListView.separated(
                   controller: _scrollController,
                   padding: const EdgeInsets.only(bottom: 20),
-                  itemCount:
-                      filteredItems.length +
-                      (state.isLoadingMore || state.hasMore ? 1 : 0),
+                  itemCount: filteredItems.length + (state.isLoadingMore || state.hasMore ? 1 : 0),
                   separatorBuilder: (context, index) =>
                       const Divider(height: 1, indent: 16, endIndent: 16),
                   itemBuilder: (context, index) {
@@ -210,9 +202,7 @@ class _SearchResultViewState extends State<SearchResultView> {
                               ? const SizedBox(
                                   width: 26,
                                   height: 26,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2.5,
-                                  ),
+                                  child: CircularProgressIndicator(strokeWidth: 2.5),
                                 )
                               : const SizedBox(height: 26),
                         ),
@@ -222,21 +212,19 @@ class _SearchResultViewState extends State<SearchResultView> {
                     return switch (item) {
                       VideoSearchItem() => VideoTile(
                         item: item,
-                        onTap: () => Navigator.of(context).push(
-                          PlayerScreen.route(item.videoId, title: item.title),
-                        ),
+                        onTap: () => Navigator.of(
+                          context,
+                        ).push(PlayerScreen.route(item.videoId, title: item.title)),
                       ),
                       ChannelSearchItem() => ChannelTile(
                         item: item,
-                        onTap: () => Navigator.of(
-                          context,
-                        ).push(ChannelDetailScreen.route(item.channelId)),
+                        onTap: () =>
+                            Navigator.of(context).push(ChannelDetailScreen.route(item.channelId)),
                       ),
                       PlaylistSearchItem() => PlaylistTile(
                         item: item,
-                        onTap: () => Navigator.of(
-                          context,
-                        ).push(PlaylistScreen.route(item.playlistId)),
+                        onTap: () =>
+                            Navigator.of(context).push(PlaylistScreen.route(item.playlistId)),
                       ),
                     };
                   },
@@ -274,9 +262,7 @@ class _SearchTextField extends StatelessWidget {
           duration: const Duration(milliseconds: 200),
           height: 44,
           decoration: BoxDecoration(
-            color: focusNode.hasFocus
-                ? scheme.surface
-                : scheme.surfaceContainerHighest,
+            color: focusNode.hasFocus ? scheme.surface : scheme.surfaceContainerHighest,
             borderRadius: BorderRadius.circular(14),
             border: Border.all(
               color: focusNode.hasFocus
@@ -315,10 +301,7 @@ class _SearchTextField extends StatelessWidget {
                   color: scheme.onSurfaceVariant.withValues(alpha: 0.6),
                   fontSize: 15,
                 ),
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 0,
-                  vertical: 10,
-                ),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 0, vertical: 10),
                 border: InputBorder.none,
                 enabledBorder: InputBorder.none,
                 focusedBorder: InputBorder.none,
@@ -326,17 +309,11 @@ class _SearchTextField extends StatelessWidget {
                 prefixIcon: Icon(
                   Icons.search_rounded,
                   size: 20,
-                  color: focusNode.hasFocus
-                      ? scheme.primary
-                      : scheme.onSurfaceVariant,
+                  color: focusNode.hasFocus ? scheme.primary : scheme.onSurfaceVariant,
                 ),
                 suffixIcon: value.text.isNotEmpty
                     ? IconButton(
-                        icon: Icon(
-                          Icons.close_rounded,
-                          size: 18,
-                          color: scheme.onSurfaceVariant,
-                        ),
+                        icon: Icon(Icons.close_rounded, size: 18, color: scheme.onSurfaceVariant),
                         splashRadius: 16,
                         onPressed: () => controller.clear(),
                       )
@@ -495,11 +472,7 @@ class _EmptyView extends StatelessWidget {
                 color: scheme.surfaceContainerHighest,
                 shape: BoxShape.circle,
               ),
-              child: Icon(
-                Icons.search_off_rounded,
-                size: 38,
-                color: scheme.onSurfaceVariant,
-              ),
+              child: Icon(Icons.search_off_rounded, size: 38, color: scheme.onSurfaceVariant),
             ),
             const SizedBox(height: 20),
             Text(
@@ -531,10 +504,7 @@ class _EmptyFilterView extends StatelessWidget {
         padding: const EdgeInsets.all(32),
         child: Text(
           'No $filterName found for this search.',
-          style: TextStyle(
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-            fontSize: 14,
-          ),
+          style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 14),
         ),
       ),
     );
@@ -559,15 +529,8 @@ class _ErrorView extends StatelessWidget {
             Container(
               width: 80,
               height: 80,
-              decoration: BoxDecoration(
-                color: scheme.errorContainer,
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                Icons.error_outline_rounded,
-                size: 38,
-                color: scheme.onErrorContainer,
-              ),
+              decoration: BoxDecoration(color: scheme.errorContainer, shape: BoxShape.circle),
+              child: Icon(Icons.error_outline_rounded, size: 38, color: scheme.onErrorContainer),
             ),
             const SizedBox(height: 20),
             const Text(
@@ -582,8 +545,7 @@ class _ErrorView extends StatelessWidget {
             ),
             const SizedBox(height: 24),
             FilledButton.icon(
-              onPressed: () =>
-                  context.read<SearchBloc>().add(SearchRequested(query)),
+              onPressed: () => context.read<SearchBloc>().add(SearchRequested(query)),
               icon: const Icon(Icons.refresh_rounded, size: 18),
               label: const Text('Try Again'),
             ),

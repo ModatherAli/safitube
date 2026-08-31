@@ -20,9 +20,7 @@ class ChannelDetailScreen extends StatelessWidget {
   final String channelId;
 
   static Route<void> route(String channelId) {
-    return MaterialPageRoute(
-      builder: (context) => ChannelDetailScreen(channelId: channelId),
-    );
+    return MaterialPageRoute(builder: (context) => ChannelDetailScreen(channelId: channelId));
   }
 
   @override
@@ -44,8 +42,7 @@ class ChannelDetailView extends StatefulWidget {
   State<ChannelDetailView> createState() => _ChannelDetailViewState();
 }
 
-class _ChannelDetailViewState extends State<ChannelDetailView>
-    with TickerProviderStateMixin {
+class _ChannelDetailViewState extends State<ChannelDetailView> with TickerProviderStateMixin {
   TabController? _tabController;
   int _tabCount = 0;
 
@@ -113,12 +110,12 @@ class _ChannelDetailViewState extends State<ChannelDetailView>
             final tabViews = <Widget>[];
 
             // 1. Videos Tab
-            tabs.add(Tab(text: 'Videos (${state.videos.length})'));
+            tabs.add(Tab(text: 'Videos'));
             tabViews.add(_VideosTabView(videos: state.videos));
 
             // 2. Shorts Tab (if available)
             if (state.shorts.isNotEmpty) {
-              tabs.add(Tab(text: 'Shorts (${state.shorts.length})'));
+              tabs.add(Tab(text: 'Shorts'));
               tabViews.add(_ShortsTabView(shorts: state.shorts));
             }
 
@@ -131,14 +128,10 @@ class _ChannelDetailViewState extends State<ChannelDetailView>
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       if (liveCount > 0) ...[
-                        const Icon(
-                          Icons.circle,
-                          size: 7,
-                          color: Color(0xFFFF3B30),
-                        ),
+                        const Icon(Icons.circle, size: 7, color: Color(0xFFFF3B30)),
                         const SizedBox(width: 5),
                       ],
-                      Text('Live (${state.streams.length})'),
+                      Text('Live'),
                     ],
                   ),
                 ),
@@ -148,7 +141,7 @@ class _ChannelDetailViewState extends State<ChannelDetailView>
 
             // 4. Playlists Tab (if available)
             if (state.playlists.isNotEmpty) {
-              tabs.add(Tab(text: 'Playlists (${state.playlists.length})'));
+              tabs.add(Tab(text: 'Playlists'));
               tabViews.add(_PlaylistsTabView(playlists: state.playlists));
             }
 
@@ -168,11 +161,7 @@ class _ChannelDetailViewState extends State<ChannelDetailView>
                       child: CircleAvatar(
                         backgroundColor: Colors.black.withValues(alpha: 0.5),
                         child: IconButton(
-                          icon: const Icon(
-                            Icons.arrow_back_rounded,
-                            color: Colors.white,
-                            size: 20,
-                          ),
+                          icon: const Icon(Icons.arrow_back_rounded, color: Colors.white, size: 20),
                           onPressed: () => Navigator.of(context).pop(),
                         ),
                       ),
@@ -185,9 +174,8 @@ class _ChannelDetailViewState extends State<ChannelDetailView>
                             CachedNetworkImage(
                               imageUrl: detail.bannerUrl,
                               fit: BoxFit.cover,
-                              placeholder: (context, url) => Container(
-                                color: scheme.surfaceContainerHighest,
-                              ),
+                              placeholder: (context, url) =>
+                                  Container(color: scheme.surfaceContainerHighest),
                               errorWidget: (context, url, error) => Container(
                                 decoration: BoxDecoration(
                                   gradient: LinearGradient(
@@ -248,15 +236,10 @@ class _ChannelDetailViewState extends State<ChannelDetailView>
                                 height: 68,
                                 decoration: BoxDecoration(
                                   shape: BoxShape.circle,
-                                  border: Border.all(
-                                    color: scheme.surface,
-                                    width: 3,
-                                  ),
+                                  border: Border.all(color: scheme.surface, width: 3),
                                   boxShadow: [
                                     BoxShadow(
-                                      color: Colors.black.withValues(
-                                        alpha: 0.12,
-                                      ),
+                                      color: Colors.black.withValues(alpha: 0.12),
                                       blurRadius: 10,
                                       offset: const Offset(0, 4),
                                     ),
@@ -276,15 +259,14 @@ class _ChannelDetailViewState extends State<ChannelDetailView>
                                         color: scheme.onSurfaceVariant,
                                       ),
                                     ),
-                                    errorWidget: (context, url, error) =>
-                                        Container(
-                                          color: scheme.surfaceContainerHighest,
-                                          child: Icon(
-                                            Icons.person_rounded,
-                                            size: 34,
-                                            color: scheme.onSurfaceVariant,
-                                          ),
-                                        ),
+                                    errorWidget: (context, url, error) => Container(
+                                      color: scheme.surfaceContainerHighest,
+                                      child: Icon(
+                                        Icons.person_rounded,
+                                        size: 34,
+                                        color: scheme.onSurfaceVariant,
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ),
@@ -315,25 +297,29 @@ class _ChannelDetailViewState extends State<ChannelDetailView>
                                     const SizedBox(height: 3),
                                     Row(
                                       children: [
-                                        if (detail
-                                            .subscriberCountLabel
-                                            .isNotEmpty)
-                                          Text(
-                                            detail.subscriberCountLabel,
-                                            style: text.bodySmall?.copyWith(
-                                              color: scheme.onSurfaceVariant,
+                                        if (detail.subscriberCountLabel.isNotEmpty)
+                                          Flexible(
+                                            child: Text(
+                                              detail.subscriberCountLabel,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: text.bodySmall?.copyWith(
+                                                color: scheme.onSurfaceVariant,
+                                              ),
                                             ),
                                           ),
-                                        if (detail
-                                                .subscriberCountLabel
-                                                .isNotEmpty &&
+                                        if (detail.subscriberCountLabel.isNotEmpty &&
                                             detail.videoCountLabel.isNotEmpty)
                                           const Text(' • '),
                                         if (detail.videoCountLabel.isNotEmpty)
-                                          Text(
-                                            detail.videoCountLabel,
-                                            style: text.bodySmall?.copyWith(
-                                              color: scheme.onSurfaceVariant,
+                                          Flexible(
+                                            child: Text(
+                                              detail.videoCountLabel,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: text.bodySmall?.copyWith(
+                                                color: scheme.onSurfaceVariant,
+                                              ),
                                             ),
                                           ),
                                       ],
@@ -377,10 +363,7 @@ class _ChannelDetailViewState extends State<ChannelDetailView>
                         indicatorWeight: 2.5,
                         labelColor: scheme.primary,
                         unselectedLabelColor: scheme.onSurfaceVariant,
-                        labelStyle: const TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 13.5,
-                        ),
+                        labelStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
                         unselectedLabelStyle: const TextStyle(
                           fontWeight: FontWeight.w500,
                           fontSize: 13.5,
@@ -390,10 +373,7 @@ class _ChannelDetailViewState extends State<ChannelDetailView>
                     ),
                   ),
                 ],
-                body: TabBarView(
-                  controller: _tabController,
-                  children: tabViews,
-                ),
+                body: TabBarView(controller: _tabController, children: tabViews),
               ),
             );
         }
@@ -422,17 +402,11 @@ class _VideosTabView extends StatelessWidget {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(
-                Icons.video_library_outlined,
-                size: 54,
-                color: scheme.onSurfaceVariant,
-              ),
+              Icon(Icons.video_library_outlined, size: 54, color: scheme.onSurfaceVariant),
               const SizedBox(height: 14),
               Text(
                 'No content found',
-                style: text.bodyMedium?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
+                style: text.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
               ),
             ],
           ),
@@ -443,22 +417,17 @@ class _VideosTabView extends StatelessWidget {
     return RefreshIndicator(
       onRefresh: () async {
         final state = context.read<ChannelDetailBloc>().state;
-        context.read<ChannelDetailBloc>().add(
-          ChannelDetailRefreshRequested(state.channelId),
-        );
+        context.read<ChannelDetailBloc>().add(ChannelDetailRefreshRequested(state.channelId));
         await Future.delayed(const Duration(milliseconds: 600));
       },
       child: ListView.separated(
         padding: const EdgeInsets.symmetric(vertical: 8),
         itemCount: videos.length,
-        separatorBuilder: (context, index) =>
-            const Divider(height: 1, indent: 16, endIndent: 16),
+        separatorBuilder: (context, index) => const Divider(height: 1, indent: 16, endIndent: 16),
         itemBuilder: (context, index) {
           final v = videos[index];
           return InkWell(
-            onTap: () => Navigator.of(
-              context,
-            ).push(PlayerScreen.route(v.videoId, title: v.title)),
+            onTap: () => Navigator.of(context).push(PlayerScreen.route(v.videoId, title: v.title)),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               child: Row(
@@ -479,37 +448,29 @@ class _VideosTabView extends StatelessWidget {
                                   ? v.thumbnailUrl
                                   : 'https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg',
                               fit: BoxFit.cover,
-                              placeholder: (context, url) => Container(
-                                color: scheme.surfaceContainerHighest,
-                              ),
-                              errorWidget: (context, url, error) =>
-                                  CachedNetworkImage(
-                                    imageUrl:
-                                        'https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg',
-                                    fit: BoxFit.cover,
-                                    placeholder: (context, url) => Container(
-                                      color: scheme.surfaceContainerHighest,
-                                    ),
-                                    errorWidget: (context, url, error) =>
-                                        Container(
-                                          color: scheme.surfaceContainerHighest,
-                                          child: Icon(
-                                            Icons.broken_image_outlined,
-                                            size: 24,
-                                            color: scheme.onSurfaceVariant,
-                                          ),
-                                        ),
+                              placeholder: (context, url) =>
+                                  Container(color: scheme.surfaceContainerHighest),
+                              errorWidget: (context, url, error) => CachedNetworkImage(
+                                imageUrl: 'https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg',
+                                fit: BoxFit.cover,
+                                placeholder: (context, url) =>
+                                    Container(color: scheme.surfaceContainerHighest),
+                                errorWidget: (context, url, error) => Container(
+                                  color: scheme.surfaceContainerHighest,
+                                  child: Icon(
+                                    Icons.broken_image_outlined,
+                                    size: 24,
+                                    color: scheme.onSurfaceVariant,
                                   ),
+                                ),
+                              ),
                             ),
                             if (v.durationLabel.isNotEmpty)
                               Positioned(
                                 right: 6,
                                 bottom: 6,
                                 child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 6,
-                                    vertical: 2,
-                                  ),
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                                   decoration: BoxDecoration(
                                     color: Colors.black.withValues(alpha: 0.75),
                                     borderRadius: BorderRadius.circular(6),
@@ -529,10 +490,7 @@ class _VideosTabView extends StatelessWidget {
                                 left: 6,
                                 bottom: 6,
                                 child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 6,
-                                    vertical: 2,
-                                  ),
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                                   decoration: BoxDecoration(
                                     color: const Color(0xFFFF3B30),
                                     borderRadius: BorderRadius.circular(5),
@@ -575,13 +533,10 @@ class _VideosTabView extends StatelessWidget {
                               Text(
                                 v.viewCountLabel,
                                 style: text.bodySmall?.copyWith(
-                                  color: scheme.onSurfaceVariant.withValues(
-                                    alpha: 0.8,
-                                  ),
+                                  color: scheme.onSurfaceVariant.withValues(alpha: 0.8),
                                 ),
                               ),
-                            if (v.viewCountLabel.isNotEmpty &&
-                                v.uploadDateLabel.isNotEmpty)
+                            if (v.viewCountLabel.isNotEmpty && v.uploadDateLabel.isNotEmpty)
                               const Text(' • '),
                             if (v.uploadDateLabel.isNotEmpty)
                               Expanded(
@@ -590,9 +545,7 @@ class _VideosTabView extends StatelessWidget {
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: text.bodySmall?.copyWith(
-                                    color: scheme.onSurfaceVariant.withValues(
-                                      alpha: 0.8,
-                                    ),
+                                    color: scheme.onSurfaceVariant.withValues(alpha: 0.8),
                                   ),
                                 ),
                               ),
@@ -634,9 +587,8 @@ class _ShortsTabView extends StatelessWidget {
       itemBuilder: (context, index) {
         final item = shorts[index];
         return InkWell(
-          onTap: () => Navigator.of(
-            context,
-          ).push(PlayerScreen.route(item.videoId, title: item.title)),
+          onTap: () =>
+              Navigator.of(context).push(PlayerScreen.route(item.videoId, title: item.title)),
           borderRadius: BorderRadius.circular(12),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(12),
@@ -648,8 +600,7 @@ class _ShortsTabView extends StatelessWidget {
                       ? item.thumbnailUrl
                       : 'https://i.ytimg.com/vi/${item.videoId}/hqdefault.jpg',
                   fit: BoxFit.cover,
-                  placeholder: (context, url) =>
-                      Container(color: scheme.surfaceContainerHighest),
+                  placeholder: (context, url) => Container(color: scheme.surfaceContainerHighest),
                   errorWidget: (context, url, error) =>
                       Container(color: scheme.surfaceContainerHighest),
                 ),
@@ -659,10 +610,7 @@ class _ShortsTabView extends StatelessWidget {
                     gradient: LinearGradient(
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
-                      colors: [
-                        Colors.transparent,
-                        Colors.black.withValues(alpha: 0.8),
-                      ],
+                      colors: [Colors.transparent, Colors.black.withValues(alpha: 0.8)],
                     ),
                   ),
                 ),
@@ -782,10 +730,7 @@ class _PlaylistsTabView extends StatelessWidget {
               const SizedBox(width: 14),
               Expanded(
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    vertical: 8,
-                    horizontal: 6,
-                  ),
+                  padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -793,16 +738,12 @@ class _PlaylistsTabView extends StatelessWidget {
                         pl.title,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: text.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
+                        style: text.titleSmall?.copyWith(fontWeight: FontWeight.w600),
                       ),
                       const SizedBox(height: 4),
                       Text(
                         'Playlist',
-                        style: text.bodySmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
+                        style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
                       ),
                     ],
                   ),
@@ -849,17 +790,12 @@ class _AboutTabView extends StatelessWidget {
                 children: [
                   Text(
                     'About Channel',
-                    style: text.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
+                    style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700),
                   ),
                   const SizedBox(height: 8),
                   Text(
                     detail.description,
-                    style: text.bodyMedium?.copyWith(
-                      color: scheme.onSurface,
-                      height: 1.5,
-                    ),
+                    style: text.bodyMedium?.copyWith(color: scheme.onSurface, height: 1.5),
                   ),
                 ],
               ),
@@ -875,10 +811,7 @@ class _AboutTabView extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'Stats & Info',
-                  style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700),
-                ),
+                Text('Stats & Info', style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
                 const SizedBox(height: 12),
                 if (detail.subscriberCountLabel.isNotEmpty)
                   _RowInfo(
@@ -904,11 +837,7 @@ class _AboutTabView extends StatelessWidget {
                 ],
                 if (detail.country != null && detail.country!.isNotEmpty) ...[
                   const Divider(height: 16),
-                  _RowInfo(
-                    icon: Icons.public_outlined,
-                    label: 'Country',
-                    value: detail.country!,
-                  ),
+                  _RowInfo(icon: Icons.public_outlined, label: 'Country', value: detail.country!),
                 ],
               ],
             ),
@@ -924,12 +853,7 @@ class _AboutTabView extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    'Links',
-                    style: text.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
+                  Text('Links', style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
                   const SizedBox(height: 8),
                   for (final link in detail.links)
                     ListTile(
@@ -937,17 +861,13 @@ class _AboutTabView extends StatelessWidget {
                       leading: Icon(Icons.link_rounded, color: scheme.primary),
                       title: Text(
                         link.title,
-                        style: text.bodyMedium?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
+                        style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
                       ),
                       subtitle: Text(
                         link.url,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: text.bodySmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
+                        style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
                       ),
                       onTap: () => _openUrl(link.url),
                     ),
@@ -962,11 +882,7 @@ class _AboutTabView extends StatelessWidget {
 }
 
 class _RowInfo extends StatelessWidget {
-  const _RowInfo({
-    required this.icon,
-    required this.label,
-    required this.value,
-  });
+  const _RowInfo({required this.icon, required this.label, required this.value});
 
   final IconData icon;
   final String label;
@@ -981,15 +897,9 @@ class _RowInfo extends StatelessWidget {
       children: [
         Icon(icon, size: 18, color: scheme.onSurfaceVariant),
         const SizedBox(width: 10),
-        Text(
-          label,
-          style: text.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
-        ),
+        Text(label, style: text.bodyMedium?.copyWith(color: scheme.onSurfaceVariant)),
         const Spacer(),
-        Text(
-          value,
-          style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
-        ),
+        Text(value, style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
       ],
     );
   }
@@ -1013,15 +923,8 @@ class _ErrorView extends StatelessWidget {
             Container(
               width: 72,
               height: 72,
-              decoration: BoxDecoration(
-                color: scheme.errorContainer,
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                Icons.error_outline_rounded,
-                size: 36,
-                color: scheme.onErrorContainer,
-              ),
+              decoration: BoxDecoration(color: scheme.errorContainer, shape: BoxShape.circle),
+              child: Icon(Icons.error_outline_rounded, size: 36, color: scheme.onErrorContainer),
             ),
             const SizedBox(height: 18),
             const Text(
@@ -1036,9 +939,8 @@ class _ErrorView extends StatelessWidget {
             ),
             const SizedBox(height: 24),
             FilledButton.icon(
-              onPressed: () => context.read<ChannelDetailBloc>().add(
-                ChannelDetailRequested(channelId),
-              ),
+              onPressed: () =>
+                  context.read<ChannelDetailBloc>().add(ChannelDetailRequested(channelId)),
               icon: const Icon(Icons.refresh_rounded, size: 18),
               label: const Text('Retry'),
             ),
@@ -1059,19 +961,12 @@ class _SliverTabBarDelegate extends SliverPersistentHeaderDelegate {
   double get maxExtent => tabBar.preferredSize.height;
 
   @override
-  Widget build(
-    BuildContext context,
-    double shrinkOffset,
-    bool overlapsContent,
-  ) {
+  Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) {
     return Container(
       decoration: BoxDecoration(
         color: Theme.of(context).scaffoldBackgroundColor,
         border: Border(
-          bottom: BorderSide(
-            color: Theme.of(context).colorScheme.outlineVariant,
-            width: 1,
-          ),
+          bottom: BorderSide(color: Theme.of(context).colorScheme.outlineVariant, width: 1),
         ),
       ),
       child: tabBar,
@@ -1136,9 +1031,7 @@ class _SubscribeButton extends StatelessWidget {
                   style: OutlinedButton.styleFrom(
                     padding: const EdgeInsets.symmetric(horizontal: 14),
                     side: BorderSide(color: scheme.outlineVariant),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(18),
-                    ),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
                   ),
                   child: Text(
                     'Subscribed',
@@ -1153,16 +1046,11 @@ class _SubscribeButton extends StatelessWidget {
                   onPressed: () => _toggle(context),
                   style: FilledButton.styleFrom(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(18),
-                    ),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
                   ),
                   child: const Text(
                     'Subscribe',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                    ),
+                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
                   ),
                 ),
         );

@@ -40,10 +40,7 @@ class ChannelTile extends StatelessWidget {
         ),
       );
       messenger.showSnackBar(
-        SnackBar(
-          content: Text('Subscribed to ${item.name}'),
-          duration: const Duration(seconds: 2),
-        ),
+        SnackBar(content: Text('Subscribed to ${item.name}'), duration: const Duration(seconds: 2)),
       );
     }
   }
@@ -74,19 +71,11 @@ class ChannelTile extends StatelessWidget {
                   fit: BoxFit.cover,
                   placeholder: (context, url) => Container(
                     color: scheme.surfaceContainerHighest,
-                    child: Icon(
-                      Icons.person_rounded,
-                      color: scheme.onSurfaceVariant,
-                      size: 26,
-                    ),
+                    child: Icon(Icons.person_rounded, color: scheme.onSurfaceVariant, size: 26),
                   ),
                   errorWidget: (context, url, error) => Container(
                     color: scheme.surfaceContainerHighest,
-                    child: Icon(
-                      Icons.person_rounded,
-                      color: scheme.onSurfaceVariant,
-                      size: 26,
-                    ),
+                    child: Icon(Icons.person_rounded, color: scheme.onSurfaceVariant, size: 26),
                   ),
                 ),
               ),
@@ -102,22 +91,14 @@ class ChannelTile extends StatelessWidget {
                     item.name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: text.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
+                    style: text.titleMedium?.copyWith(fontWeight: FontWeight.w600),
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    '${item.videoCount} videos',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: text.bodySmall,
-                  ),
+
                   if (item.description.isNotEmpty) ...[
                     const SizedBox(height: 3),
                     Text(
                       item.description,
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: text.bodySmall?.copyWith(
                         color: scheme.onSurfaceVariant.withValues(alpha: 0.8),
@@ -141,9 +122,7 @@ class ChannelTile extends StatelessWidget {
                           style: OutlinedButton.styleFrom(
                             padding: const EdgeInsets.symmetric(horizontal: 12),
                             side: BorderSide(color: scheme.outlineVariant),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(16),
-                            ),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                           ),
                           child: Text(
                             'Subscribed',
@@ -158,16 +137,11 @@ class ChannelTile extends StatelessWidget {
                           onPressed: () => _toggleSubscribe(context),
                           style: FilledButton.styleFrom(
                             padding: const EdgeInsets.symmetric(horizontal: 12),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(16),
-                            ),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                           ),
                           child: const Text(
                             'Subscribe',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                            ),
+                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
                           ),
                         ),
                 );

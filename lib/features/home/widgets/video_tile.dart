@@ -166,12 +166,18 @@ class VideoTile extends StatelessWidget {
 
   String _formatViews(int views) {
     if (views >= 1000000) {
-      return '${(views / 1000000).toStringAsFixed(1)}M views';
+      return '${_compact(views / 1000000)}M views';
     }
     if (views >= 1000) {
-      return '${(views / 1000).toStringAsFixed(1)}K views';
+      return '${_compact(views / 1000)}K views';
     }
     return '$views views';
+  }
+
+  /// Drops a trailing ".0" so 7000000 shows as "7M" instead of "7.0M".
+  String _compact(double value) {
+    final fixed = value.toStringAsFixed(1);
+    return fixed.endsWith('.0') ? fixed.substring(0, fixed.length - 2) : fixed;
   }
 }
 

@@ -276,24 +276,27 @@ class YoutubeExplodeRepository implements YoutubeSearchRepository {
 
   int _parseViewCount(String? text) {
     if (text == null) return 0;
-    final match = RegExp(r'([\d.]+)\s*([KMB])?').firstMatch(text);
-    if (match == null) return 0;
-    final numVal = double.tryParse(match.group(1) ?? '');
-    if (numVal == null) return 0;
-    final unit = match.group(2);
-    if (unit == 'K') return (numVal * 1000).toInt();
-    if (unit == 'M') return (numVal * 1000000).toInt();
-    if (unit == 'B') return (numVal * 1000000000).toInt();
-    return numVal.toInt();
+    return _parseCompactNumber(text) ?? 0;
   }
 
   int _parseCount(String? text) {
     if (text == null) return -1;
-    final match = RegExp(r'([\d.]+)\s*([KMB])?').firstMatch(text);
-    if (match == null) return -1;
+    return _parseCompactNumber(text) ?? -1;
+  }
+
+  /// Parses view/count labels into an absolute number.
+  ///
+  /// Handles both compact formats ("932K views", "7M views", "1.2B views")
+  /// and comma-grouped full numbers ("932,000 views", "7,012,345 views").
+  /// Returns null when no number is found (e.g. "No views" -> handled by caller).
+  int? _parseCompactNumber(String text) {
+    // Strip thousand separators so "932,000" is not misread as "932".
+    final normalized = text.replaceAll(',', '');
+    final match = RegExp(r'([\d.]+)\s*([KMB])?').firstMatch(normalized);
+    if (match == null) return null;
     final numVal = double.tryParse(match.group(1) ?? '');
-    if (numVal == null) return -1;
-    final unit = match.group(2);
+    if (numVal == null) return null;
+    final unit = match.group(2)?.toUpperCase();
     if (unit == 'K') return (numVal * 1000).toInt();
     if (unit == 'M') return (numVal * 1000000).toInt();
     if (unit == 'B') return (numVal * 1000000000).toInt();

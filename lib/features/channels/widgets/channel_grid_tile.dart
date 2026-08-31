@@ -1,3 +1,4 @@
+import 'package:auto_size_text/auto_size_text.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
@@ -65,24 +66,19 @@ class ChannelGridTile extends StatelessWidget {
               ),
               const SizedBox(height: 10),
 
-              // Title
-              Text(
-                channel.title,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: text.titleSmall?.copyWith(fontSize: 12.5, height: 1.25),
-              ),
-              const SizedBox(height: 4),
-
-              // Subscribers or Subscribed badge
-              Text(
-                channel.subscriberCount != null
-                    ? '${_formatCount(channel.subscriberCount!)} subs'
-                    : 'Subscribed',
-                style: text.bodySmall?.copyWith(
-                  fontSize: 10.5,
-                  color: scheme.onSurfaceVariant,
+              // Title (auto-sizes down to fit the available lines)
+              Flexible(
+                child: AutoSizeText(
+                  channel.title,
+                  maxLines: 3,
+                  minFontSize: 9,
+                  stepGranularity: 0.5,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: text.titleSmall?.copyWith(
+                    fontSize: 12.5,
+                    height: 1.25,
+                  ),
                 ),
               ),
             ],
@@ -90,11 +86,5 @@ class ChannelGridTile extends StatelessWidget {
         ),
       ),
     );
-  }
-
-  String _formatCount(int count) {
-    if (count >= 1000000) return '${(count / 1000000).toStringAsFixed(1)}M';
-    if (count >= 1000) return '${(count / 1000).toStringAsFixed(1)}K';
-    return count.toString();
   }
 }

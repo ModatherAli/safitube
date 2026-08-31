@@ -465,8 +465,10 @@ class YoutubeExplodeChannelRepository implements ChannelRepository {
   }
 
   int? _parseCount(String text) {
+    // Strip thousand separators so "932,000" is not misread as "932".
+    final normalized = text.replaceAll(',', '');
     final exp = RegExp(r'(\d+(?:\.\d+)?)\s*([KkMmBb])?');
-    final match = exp.firstMatch(text);
+    final match = exp.firstMatch(normalized);
     if (match == null) return null;
     final numVal = double.tryParse(match.group(1) ?? '');
     if (numVal == null) return null;
