@@ -3,6 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../core/theme/theme_cubit.dart';
+import '../downloads/bloc/downloads_bloc.dart';
+import '../downloads/bloc/downloads_state.dart';
+import '../downloads/downloads_screen.dart';
 import '../home/data/search_history_store.dart';
 
 class GeneralScreen extends StatelessWidget {
@@ -13,9 +16,7 @@ class GeneralScreen extends StatelessWidget {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Clear Search History?'),
-        content: const Text(
-          'This will delete all saved search queries from this device.',
-        ),
+        content: const Text('This will delete all saved search queries from this device.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
@@ -33,10 +34,7 @@ class GeneralScreen extends StatelessWidget {
       await SearchHistoryStore.clear();
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Search history cleared'),
-            duration: Duration(seconds: 2),
-          ),
+          const SnackBar(content: Text('Search history cleared'), duration: Duration(seconds: 2)),
         );
       }
     }
@@ -49,12 +47,23 @@ class GeneralScreen extends StatelessWidget {
 
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Image cache cleared'),
-          duration: Duration(seconds: 2),
-        ),
+        const SnackBar(content: Text('Image cache cleared'), duration: Duration(seconds: 2)),
       );
     }
+  }
+
+  String _formatBytes(int bytes) {
+    if (bytes <= 0) return '0 B';
+    if (bytes >= 1024 * 1024 * 1024) {
+      return '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(1)} GB';
+    }
+    if (bytes >= 1024 * 1024) {
+      return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+    }
+    if (bytes >= 1024) {
+      return '${(bytes / 1024).toStringAsFixed(1)} KB';
+    }
+    return '$bytes B';
   }
 
   @override
@@ -69,10 +78,7 @@ class GeneralScreen extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
           children: [
             // Top Page Title
-            Text(
-              'Settings',
-              style: text.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
-            ),
+            Text('Settings', style: text.headlineSmall?.copyWith(fontWeight: FontWeight.w700)),
             const SizedBox(height: 4),
             Text(
               'Customize your pure SafiTube experience',
@@ -93,9 +99,7 @@ class GeneralScreen extends StatelessWidget {
                       children: [
                         Text(
                           'Theme Mode',
-                          style: text.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
+                          style: text.titleSmall?.copyWith(fontWeight: FontWeight.w600),
                         ),
                         const SizedBox(height: 12),
                         SegmentedButton<ThemeMode>(
@@ -103,10 +107,7 @@ class GeneralScreen extends StatelessWidget {
                             ButtonSegment(
                               value: ThemeMode.system,
                               label: Text('System'),
-                              icon: Icon(
-                                Icons.brightness_auto_rounded,
-                                size: 18,
-                              ),
+                              icon: Icon(Icons.brightness_auto_rounded, size: 18),
                             ),
                             ButtonSegment(
                               value: ThemeMode.light,
@@ -122,18 +123,14 @@ class GeneralScreen extends StatelessWidget {
                           selected: {currentMode},
                           onSelectionChanged: (modes) {
                             if (modes.isNotEmpty) {
-                              context.read<ThemeCubit>().setThemeMode(
-                                modes.first,
-                              );
+                              context.read<ThemeCubit>().setThemeMode(modes.first);
                             }
                           },
                           showSelectedIcon: false,
                           style: ButtonStyle(
                             visualDensity: VisualDensity.compact,
                             shape: WidgetStateProperty.all(
-                              RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
+                              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                             ),
                           ),
                         ),
@@ -145,12 +142,68 @@ class GeneralScreen extends StatelessWidget {
             ),
             const SizedBox(height: 24),
 
-            // DATA & PRIVACY SECTION
+            // DATA & STORAGE SECTION
             _SectionHeader(title: 'DATA & STORAGE'),
             const SizedBox(height: 10),
             Card(
               child: Column(
                 children: [
+                  BlocBuilder<DownloadsBloc, DownloadsState>(
+                    builder: (context, state) {
+                      final completed = state.items.where((i) => i.isCompleted).toList();
+                      final activeCount = state.items.where((i) => i.isActive).length;
+                      final totalBytes = completed.fold<int>(0, (sum, i) => sum + i.totalBytes);
+                      final subtitle = completed.isEmpty
+                          ? (activeCount > 0
+                                ? '$activeCount downloading...'
+                                : 'Manage offline videos and audio')
+                          : '${completed.length} item${completed.length == 1 ? '' : 's'} • ${_formatBytes(totalBytes)}';
+
+                      return ListTile(
+                        leading: Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: scheme.surfaceContainerHighest,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Icon(Icons.download_done_rounded, color: scheme.primary, size: 20),
+                        ),
+                        title: Text(
+                          'Downloads',
+                          style: text.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+                        ),
+                        subtitle: Text(
+                          subtitle,
+                          style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                        ),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (activeCount > 0)
+                              Container(
+                                margin: const EdgeInsets.only(right: 6),
+                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: scheme.primary,
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Text(
+                                  '$activeCount',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.bold,
+                                    color: scheme.onPrimary,
+                                  ),
+                                ),
+                              ),
+                            const Icon(Icons.chevron_right_rounded),
+                          ],
+                        ),
+                        onTap: () => Navigator.of(context).push(DownloadsScreen.route()),
+                      );
+                    },
+                  ),
+                  const Divider(height: 1, indent: 56),
                   ListTile(
                     leading: Container(
                       padding: const EdgeInsets.all(8),
@@ -158,23 +211,15 @@ class GeneralScreen extends StatelessWidget {
                         color: scheme.surfaceContainerHighest,
                         borderRadius: BorderRadius.circular(10),
                       ),
-                      child: Icon(
-                        Icons.history_rounded,
-                        color: scheme.primary,
-                        size: 20,
-                      ),
+                      child: Icon(Icons.history_rounded, color: scheme.primary, size: 20),
                     ),
                     title: Text(
                       'Clear Search History',
-                      style: text.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
+                      style: text.titleSmall?.copyWith(fontWeight: FontWeight.w600),
                     ),
                     subtitle: Text(
                       'Remove all past search terms',
-                      style: text.bodySmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
+                      style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
                     ),
                     trailing: const Icon(Icons.chevron_right_rounded),
                     onTap: () => _clearSearchHistory(context),
@@ -187,23 +232,15 @@ class GeneralScreen extends StatelessWidget {
                         color: scheme.surfaceContainerHighest,
                         borderRadius: BorderRadius.circular(10),
                       ),
-                      child: Icon(
-                        Icons.cleaning_services_rounded,
-                        color: scheme.primary,
-                        size: 20,
-                      ),
+                      child: Icon(Icons.cleaning_services_rounded, color: scheme.primary, size: 20),
                     ),
                     title: Text(
                       'Clear Image Cache',
-                      style: text.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
+                      style: text.titleSmall?.copyWith(fontWeight: FontWeight.w600),
                     ),
                     subtitle: Text(
                       'Free up thumbnail cache storage',
-                      style: text.bodySmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
+                      style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
                     ),
                     trailing: const Icon(Icons.chevron_right_rounded),
                     onTap: () => _clearCache(context),
@@ -228,32 +265,21 @@ class GeneralScreen extends StatelessWidget {
                         gradient: LinearGradient(
                           begin: Alignment.topLeft,
                           end: Alignment.bottomRight,
-                          colors: [
-                            scheme.primary,
-                            scheme.primary.withValues(alpha: 0.8),
-                          ],
+                          colors: [scheme.primary, scheme.primary.withValues(alpha: 0.8)],
                         ),
                         borderRadius: BorderRadius.circular(16),
                       ),
-                      child: const Icon(
-                        Icons.play_arrow_rounded,
-                        size: 32,
-                        color: Colors.white,
-                      ),
+                      child: const Icon(Icons.play_arrow_rounded, size: 32, color: Colors.white),
                     ),
                     const SizedBox(height: 12),
                     Text(
                       'SafiTube',
-                      style: text.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
+                      style: text.titleMedium?.copyWith(fontWeight: FontWeight.w700),
                     ),
                     const SizedBox(height: 2),
                     Text(
                       'Version 1.0.0',
-                      style: text.bodySmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
+                      style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
                     ),
                     const SizedBox(height: 14),
                     Text(
@@ -270,11 +296,7 @@ class GeneralScreen extends StatelessWidget {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Icon(
-                          Icons.shield_outlined,
-                          size: 16,
-                          color: scheme.primary,
-                        ),
+                        Icon(Icons.shield_outlined, size: 16, color: scheme.primary),
                         const SizedBox(width: 6),
                         Text(
                           '100% Private • Local Data Only',

@@ -8,7 +8,11 @@ import 'core/theme/theme_cubit.dart';
 import 'features/channels/bloc/saved_channels_bloc.dart';
 import 'features/channels/bloc/saved_channels_event.dart';
 import 'features/channels/data/saved_channels_repository.dart';
+import 'features/downloads/bloc/downloads_bloc.dart';
+import 'features/downloads/bloc/downloads_event.dart';
+import 'features/downloads/data/download_store.dart';
 import 'features/home/data/search_history_store.dart';
+import 'features/player/data/player_settings_store.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -16,6 +20,8 @@ Future<void> main() async {
   await Hive.openBox<Map>('saved_channels');
   await Hive.openBox<List>(SearchHistoryStore.boxName);
   await Hive.openBox(ThemeCubit.boxName);
+  await Hive.openBox(PlayerSettingsStore.boxName);
+  await Hive.openBox<Map>(DownloadStore.boxName);
 
   runApp(const MyApp());
 }
@@ -32,6 +38,7 @@ class MyApp extends StatelessWidget {
               SavedChannelsBloc(repository: HiveSavedChannelsRepository())
                 ..add(const SavedChannelsLoadRequested()),
         ),
+        BlocProvider(create: (context) => DownloadsBloc()..add(const DownloadsLoadRequested())),
         BlocProvider(create: (context) => ThemeCubit()),
       ],
       child: BlocBuilder<ThemeCubit, ThemeMode>(
