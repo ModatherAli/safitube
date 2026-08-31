@@ -8,10 +8,19 @@ import 'models/channel_detail.dart';
 
 abstract class ChannelRepository {
   Future<ChannelDetail> getChannel(String channelId);
-  Future<List<ChannelVideoItem>> getVideos(String channelId);
-  Future<List<ChannelVideoItem>> getShorts(String channelId);
-  Future<List<ChannelVideoItem>> getStreams(String channelId);
-  Future<List<ChannelPlaylistItem>> getPlaylists(String channelId);
+
+  /// First page of a channel's video tab ("videos", "shorts" or "streams").
+  Future<ChannelVideoPage> getVideos(String channelId);
+  Future<ChannelVideoPage> getShorts(String channelId);
+  Future<ChannelVideoPage> getStreams(String channelId);
+  Future<ChannelPlaylistPage> getPlaylists(String channelId);
+
+  /// Next page of a video tab via its continuation token. Also used to fetch
+  /// a server-sorted page when passed one of the tab's sort chip tokens.
+  Future<ChannelVideoPage> fetchVideoPage({required String token});
+
+  /// Next page of the playlists tab via its continuation token.
+  Future<ChannelPlaylistPage> fetchPlaylistPage({required String token});
 }
 
 class ChannelFailure implements Exception {
@@ -148,6 +157,10 @@ class YoutubeExplodeChannelRepository implements ChannelRepository {
             }
           }
 
+          // Content tabs the channel advertises (Videos / Shorts / Live /
+          // Playlists). Drives which tabs appear on the detail screen.
+          final availableTabs = _extractAvailableTabs(data);
+
           return ChannelDetail(
             channelId: channelId,
             title: title,
@@ -159,6 +172,7 @@ class YoutubeExplodeChannelRepository implements ChannelRepository {
             videoCountLabel: videoCountLabel,
             description: description,
             links: links,
+            availableTabs: availableTabs,
           );
         }
       }
@@ -174,6 +188,7 @@ class YoutubeExplodeChannelRepository implements ChannelRepository {
         subscriberCountLabel: channel.subscribersCount != null
             ? '${channel.subscribersCount} subscribers'
             : '',
+        availableTabs: const ['videos'],
       );
     } catch (e) {
       debugPrint('[ChannelRepository.getChannel] Failed for $channelId: $e');
@@ -182,21 +197,44 @@ class YoutubeExplodeChannelRepository implements ChannelRepository {
   }
 
   @override
-  Future<List<ChannelVideoItem>> getVideos(String channelId) async {
-    return _fetchVideoList(channelId, 'videos');
+  Future<ChannelVideoPage> getVideos(String channelId) =>
+      _fetchVideoList(channelId, 'videos');
+
+  @override
+  Future<ChannelVideoPage> getShorts(String channelId) =>
+      _fetchVideoList(channelId, 'shorts');
+
+  @override
+  Future<ChannelVideoPage> getStreams(String channelId) =>
+      _fetchVideoList(channelId, 'streams');
+
+  @override
+  Future<ChannelVideoPage> fetchVideoPage({required String token}) async {
+    try {
+      final data = await _browseWithContinuation(token);
+      final contents = _continuationResponseContents(data);
+      if (contents == null) return const ChannelVideoPage();
+      return _parseVideoGrid(contents, 'videos');
+    } catch (e) {
+      debugPrint('[ChannelRepository.fetchVideoPage] Failed: $e');
+      return const ChannelVideoPage();
+    }
   }
 
   @override
-  Future<List<ChannelVideoItem>> getShorts(String channelId) async {
-    return _fetchVideoList(channelId, 'shorts');
+  Future<ChannelPlaylistPage> fetchPlaylistPage({required String token}) async {
+    try {
+      final data = await _browseWithContinuation(token);
+      final contents = _continuationResponseContents(data);
+      if (contents == null) return const ChannelPlaylistPage();
+      return _parsePlaylistGrid(contents);
+    } catch (e) {
+      debugPrint('[ChannelRepository.fetchPlaylistPage] Failed: $e');
+      return const ChannelPlaylistPage();
+    }
   }
 
-  @override
-  Future<List<ChannelVideoItem>> getStreams(String channelId) async {
-    return _fetchVideoList(channelId, 'streams');
-  }
-
-  Future<List<ChannelVideoItem>> _fetchVideoList(
+  Future<ChannelVideoPage> _fetchVideoList(
     String channelId,
     String tabName,
   ) async {
@@ -207,158 +245,397 @@ class YoutubeExplodeChannelRepository implements ChannelRepository {
       );
 
       final data = _extractInitialData(res.body);
-      if (data == null) return const [];
+      if (data == null) return const ChannelVideoPage();
 
-      final tabs =
-          data['contents']?['twoColumnBrowseResultsRenderer']?['tabs']
-              as List<dynamic>?;
-      if (tabs == null) return const [];
+      final contents = _selectedTabGridContents(data);
+      if (contents == null) return const ChannelVideoPage();
 
-      final selectedTab = tabs.firstWhere(
-        (t) => t['tabRenderer']?['selected'] == true,
-        orElse: () => null,
-      );
-      if (selectedTab == null) return const [];
-
-      final richGrid =
-          selectedTab['tabRenderer']?['content']?['richGridRenderer']?['contents']
-              as List<dynamic>? ??
-          selectedTab['tabRenderer']?['content']?['sectionListRenderer']?['contents']
-              as List<dynamic>?;
-      if (richGrid == null) return const [];
-
-      final items = <ChannelVideoItem>[];
-      for (final item in richGrid) {
-        final lockup =
-            item['richItemRenderer']?['content']?['lockupViewModel']
-                as Map<String, dynamic>?;
-        final videoRenderer =
-            item['richItemRenderer']?['content']?['videoRenderer']
-                as Map<String, dynamic>?;
-        final gridVideo = item['gridVideoRenderer'] as Map<String, dynamic>?;
-
-        if (lockup != null) {
-          final videoId =
-              lockup['contentId'] as String? ??
-              lockup['rendererContext']?['commandContext']?['onTap']?['innertubeCommand']?['watchEndpoint']?['videoId']
-                  as String? ??
-              lockup['rendererContext']?['commandContext']?['onTap']?['innertubeCommand']?['reelWatchEndpoint']?['videoId']
-                  as String? ??
-              '';
-          if (videoId.isEmpty) continue;
-
-          final title =
-              lockup['metadata']?['lockupMetadataViewModel']?['title']?['content']
-                  as String? ??
-              lockup['metadata']?['primaryText']?['content'] as String? ??
-              '';
-
-          final sources =
-              lockup['contentImage']?['thumbnailViewModel']?['image']?['sources']
-                  as List<dynamic>?;
-          final thumb = sources != null && sources.isNotEmpty
-              ? sources.last['url'] as String? ?? ''
-              : 'https://i.ytimg.com/vi/$videoId/hqdefault.jpg';
-
-          // Duration / Overlay
-          String duration = '';
-          final overlays =
-              lockup['contentImage']?['thumbnailViewModel']?['overlays']
-                  as List<dynamic>?;
-          if (overlays != null) {
-            for (final o in overlays) {
-              final text =
-                  o['thumbnailOverlayTimeStatusRenderer']?['text']?['content']
-                      as String? ??
-                  o['thumbnailOverlayTimeStatusRenderer']?['text']?['simpleText']
-                      as String? ??
-                  '';
-              if (text.isNotEmpty) {
-                duration = text;
-                break;
-              }
-            }
-          }
-
-          // Metadata row (views & upload date)
-          String views = '';
-          String uploadDate = '';
-          final metaRows =
-              lockup['metadata']?['lockupMetadataViewModel']?['metadata']?['contentMetadataViewModel']?['metadataRows']
-                  as List<dynamic>?;
-          if (metaRows != null) {
-            for (final row in metaRows) {
-              final parts = row['metadataParts'] as List<dynamic>?;
-              if (parts != null) {
-                for (final p in parts) {
-                  final t = p['text']?['content'] as String? ?? '';
-                  if (t.toLowerCase().contains('view')) {
-                    views = t;
-                  } else if (t.toLowerCase().contains('ago') ||
-                      t.toLowerCase().contains('stream') ||
-                      t.toLowerCase().contains('scheduled')) {
-                    uploadDate = t;
-                  }
-                }
-              }
-            }
-          }
-
-          items.add(
-            ChannelVideoItem(
-              videoId: videoId,
-              title: title,
-              thumbnailUrl: thumb,
-              durationLabel: duration,
-              viewCountLabel: views,
-              uploadDateLabel: uploadDate,
-              isLive:
-                  tabName == 'streams' &&
-                  duration.toLowerCase().contains('live'),
-            ),
-          );
-        } else if (videoRenderer != null || gridVideo != null) {
-          final vr = videoRenderer ?? gridVideo!;
-          final videoId = vr['videoId'] as String? ?? '';
-          if (videoId.isEmpty) continue;
-
-          final title =
-              vr['title']?['runs']?[0]?['text'] as String? ??
-              vr['title']?['simpleText'] as String? ??
-              '';
-          final duration =
-              vr['thumbnailOverlays']?[0]?['thumbnailOverlayTimeStatusRenderer']?['text']?['simpleText']
-                  as String? ??
-              '';
-          final views = vr['viewCountText']?['simpleText'] as String? ?? '';
-          final uploadDate =
-              vr['publishedTimeText']?['simpleText'] as String? ?? '';
-
-          items.add(
-            ChannelVideoItem(
-              videoId: videoId,
-              title: title,
-              thumbnailUrl: 'https://i.ytimg.com/vi/$videoId/hqdefault.jpg',
-              durationLabel: duration,
-              viewCountLabel: views,
-              uploadDateLabel: uploadDate,
-              isLive: tabName == 'streams',
-            ),
-          );
-        }
-      }
-
-      return items;
+      return _parseVideoGrid(contents, tabName);
     } catch (e) {
       debugPrint(
         '[ChannelRepository._fetchVideoList] Failed for $channelId/$tabName: $e',
       );
-      return const [];
+      return const ChannelVideoPage();
+    }
+  }
+
+  /// Contents list of the selected tab's grid in ytInitialData.
+  List<dynamic>? _selectedTabGridContents(Map<String, dynamic> data) {
+    final tabs =
+        data['contents']?['twoColumnBrowseResultsRenderer']?['tabs']
+            as List<dynamic>?;
+    if (tabs == null) return null;
+
+    final selectedTab = tabs.firstWhere(
+      (t) => t['tabRenderer']?['selected'] == true,
+      orElse: () => null,
+    );
+    if (selectedTab == null) return null;
+
+    return selectedTab['tabRenderer']?['content']?['richGridRenderer']?['contents']
+            as List<dynamic>? ??
+        selectedTab['tabRenderer']?['content']?['sectionListRenderer']?['contents']
+            as List<dynamic>?;
+  }
+
+  /// Contents list from a browse continuation / sort-chip response.
+  List<dynamic>? _continuationResponseContents(Map<String, dynamic> data) {
+    final actions = data['onResponseReceivedActions'] as List<dynamic>?;
+    if (actions == null) return null;
+    for (final action in actions) {
+      final items =
+          action['appendContinuationItemsAction']?['continuationItems']
+              as List<dynamic>? ??
+          action['reloadContinuationItemsCommand']?['continuationItems']
+              as List<dynamic>?;
+      if (items != null) return items;
+    }
+    return null;
+  }
+
+  /// POSTs to the Innertube browse endpoint with a continuation (or sort-chip)
+  /// token — same pattern as the search pagination implementation.
+  Future<Map<String, dynamic>> _browseWithContinuation(String token) async {
+    final res = await _http.post(
+      Uri.parse(
+        'https://www.youtube.com/youtubei/v1/browse?key=AIzaSyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8&continuation=${Uri.encodeComponent(token)}',
+      ),
+      headers: {..._headers, 'Content-Type': 'application/json'},
+      body: jsonEncode({
+        'context': {
+          'client': {
+            'clientName': 'WEB',
+            'clientVersion': '2.20240101.00.00',
+            'hl': 'en',
+            'gl': 'US',
+          },
+        },
+      }),
+    );
+    return jsonDecode(res.body) as Map<String, dynamic>;
+  }
+
+  /// Parses a video grid (initial tab page or continuation response) into
+  /// items + sort chips + next-page continuation token.
+  ChannelVideoPage _parseVideoGrid(List<dynamic> contents, String tabName) {
+    final items = <ChannelVideoItem>[];
+    for (final item in contents) {
+      if (item is Map<String, dynamic>) {
+        final video = _parseVideoItem(item, tabName);
+        if (video != null) items.add(video);
+      }
+    }
+    return ChannelVideoPage(
+      items: items,
+      sortChips: _parseSortChips(contents),
+      continuationToken: _extractGridContinuation(contents),
+    );
+  }
+
+  /// Extracts the next-page token from a grid's trailing continuation item.
+  String? _extractGridContinuation(List<dynamic> contents) {
+    for (final item in contents) {
+      final token =
+          item['continuationItemRenderer']?['continuationEndpoint']?['continuationCommand']?['token']
+              as String?;
+      if (token != null && token.isNotEmpty) return token;
+    }
+    return null;
+  }
+
+  /// Parses the "Latest / Popular / Oldest" filter chip bar if present.
+  List<ChannelSortChip> _parseSortChips(List<dynamic> contents) {
+    for (final item in contents) {
+      if (item is! Map<String, dynamic>) continue;
+      final chipBar =
+          item['richSectionRenderer']?['content']?['feedFilterChipBarRenderer']?['contents']
+              as List<dynamic>? ??
+          item['feedFilterChipBarRenderer']?['contents'] as List<dynamic>?;
+      if (chipBar == null) continue;
+
+      final chips = <ChannelSortChip>[];
+      for (final c in chipBar) {
+        final renderer = c['chipCloudChipRenderer'] as Map<String, dynamic>?;
+        if (renderer == null) continue;
+        final label =
+            renderer['text']?['simpleText'] as String? ??
+            (renderer['text']?['runs'] as List<dynamic>?)?.firstOrNull?['text']
+                as String? ??
+            '';
+        final token =
+            renderer['navigationEndpoint']?['continuationCommand']?['token']
+                as String?;
+        if (label.isNotEmpty && token != null && token.isNotEmpty) {
+          chips.add(ChannelSortChip(label: label, token: token));
+        }
+      }
+      if (chips.isNotEmpty) return chips;
+    }
+    return const [];
+  }
+
+  /// Maps YouTube tab titles from the channel home page to internal tab keys.
+  List<String> _extractAvailableTabs(Map<String, dynamic> data) {
+    final tabs =
+        data['contents']?['twoColumnBrowseResultsRenderer']?['tabs']
+            as List<dynamic>?;
+    if (tabs == null) return const ['videos'];
+
+    final names = <String>[];
+    for (final t in tabs) {
+      final title = (t['tabRenderer']?['title'] as String?)?.toLowerCase();
+      switch (title) {
+        case 'videos':
+          names.add('videos');
+        case 'shorts':
+          names.add('shorts');
+        case 'live':
+          names.add('streams');
+        case 'playlists':
+          names.add('playlists');
+      }
+    }
+    return names.isEmpty ? const ['videos'] : names;
+  }
+
+  /// Parses one grid entry into a [ChannelVideoItem], supporting all renderer
+  /// shapes seen across Videos / Shorts / Live tabs and continuation pages.
+  ChannelVideoItem? _parseVideoItem(Map<String, dynamic> item, String tabName) {
+    final content =
+        item['richItemRenderer']?['content'] as Map<String, dynamic>?;
+
+    final lockup = content?['lockupViewModel'] as Map<String, dynamic>?;
+    if (lockup != null) return _parseFromLockup(lockup, tabName);
+
+    final shortsLockup =
+        content?['shortsLockupViewModel'] as Map<String, dynamic>?;
+    if (shortsLockup != null) return _parseFromShortsLockup(shortsLockup);
+
+    final reel = content?['reelItemRenderer'] as Map<String, dynamic>?;
+    if (reel != null) return _parseFromReel(reel);
+
+    final videoRenderer = content?['videoRenderer'] as Map<String, dynamic>?;
+    if (videoRenderer != null) {
+      return _parseFromVideoRenderer(videoRenderer, tabName);
+    }
+
+    final gridVideo = item['gridVideoRenderer'] as Map<String, dynamic>?;
+    if (gridVideo != null) return _parseFromVideoRenderer(gridVideo, tabName);
+
+    final directVideo = item['videoRenderer'] as Map<String, dynamic>?;
+    if (directVideo != null) {
+      return _parseFromVideoRenderer(directVideo, tabName);
+    }
+
+    return null;
+  }
+
+  ChannelVideoItem _parseFromLockup(
+    Map<String, dynamic> lockup,
+    String tabName,
+  ) {
+    final videoId =
+        lockup['contentId'] as String? ??
+        lockup['rendererContext']?['commandContext']?['onTap']?['innertubeCommand']?['watchEndpoint']?['videoId']
+            as String? ??
+        lockup['rendererContext']?['commandContext']?['onTap']?['innertubeCommand']?['reelWatchEndpoint']?['videoId']
+            as String? ??
+        '';
+
+    final title =
+        lockup['metadata']?['lockupMetadataViewModel']?['title']?['content']
+            as String? ??
+        lockup['metadata']?['primaryText']?['content'] as String? ??
+        '';
+
+    final sources =
+        lockup['contentImage']?['thumbnailViewModel']?['image']?['sources']
+            as List<dynamic>?;
+    final thumb = sources != null && sources.isNotEmpty
+        ? sources.last['url'] as String? ?? ''
+        : 'https://i.ytimg.com/vi/$videoId/hqdefault.jpg';
+
+    // Duration / Overlay
+    String duration = '';
+    final overlays =
+        lockup['contentImage']?['thumbnailViewModel']?['overlays']
+            as List<dynamic>?;
+    if (overlays != null) {
+      for (final o in overlays) {
+        final text =
+            o['thumbnailOverlayTimeStatusRenderer']?['text']?['content']
+                as String? ??
+            o['thumbnailOverlayTimeStatusRenderer']?['text']?['simpleText']
+                as String? ??
+            '';
+        if (text.isNotEmpty) {
+          duration = text;
+          break;
+        }
+      }
+    }
+
+    // Metadata row (views & upload date)
+    String views = '';
+    String uploadDate = '';
+    final metaRows =
+        lockup['metadata']?['lockupMetadataViewModel']?['metadata']?['contentMetadataViewModel']?['metadataRows']
+            as List<dynamic>?;
+    if (metaRows != null) {
+      for (final row in metaRows) {
+        final parts = row['metadataParts'] as List<dynamic>?;
+        if (parts != null) {
+          for (final p in parts) {
+            final t = p['text']?['content'] as String? ?? '';
+            if (t.toLowerCase().contains('view')) {
+              views = t;
+            } else if (t.toLowerCase().contains('ago') ||
+                t.toLowerCase().contains('streamed')) {
+              uploadDate = t;
+            }
+          }
+        }
+      }
+    }
+
+    return ChannelVideoItem(
+      videoId: videoId,
+      title: title,
+      thumbnailUrl: thumb,
+      durationLabel: duration,
+      viewCountLabel: views,
+      uploadDateLabel: uploadDate,
+      viewCount: _parseCount(views),
+      publishedAt: _parseRelativeDate(uploadDate),
+      isLive: tabName == 'streams' && duration.toLowerCase().contains('live'),
+    );
+  }
+
+  ChannelVideoItem _parseFromVideoRenderer(
+    Map<String, dynamic> vr,
+    String tabName,
+  ) {
+    final videoId = vr['videoId'] as String? ?? '';
+    final title =
+        vr['title']?['runs']?[0]?['text'] as String? ??
+        vr['title']?['simpleText'] as String? ??
+        '';
+    final duration =
+        vr['thumbnailOverlays']?[0]?['thumbnailOverlayTimeStatusRenderer']?['text']?['simpleText']
+            as String? ??
+        '';
+    final views = vr['viewCountText']?['simpleText'] as String? ?? '';
+    final uploadDate = vr['publishedTimeText']?['simpleText'] as String? ?? '';
+
+    return ChannelVideoItem(
+      videoId: videoId,
+      title: title,
+      thumbnailUrl: 'https://i.ytimg.com/vi/$videoId/hqdefault.jpg',
+      durationLabel: duration,
+      viewCountLabel: views,
+      uploadDateLabel: uploadDate,
+      viewCount: _parseCount(views),
+      publishedAt: _parseRelativeDate(uploadDate),
+      isLive: tabName == 'streams',
+    );
+  }
+
+  ChannelVideoItem? _parseFromShortsLockup(Map<String, dynamic> shortsLockup) {
+    final videoId =
+        shortsLockup['onTap']?['innertubeCommand']?['reelWatchEndpoint']?['videoId']
+            as String? ??
+        (shortsLockup['entityId'] as String?)?.replaceFirst(
+          'shorts-shelf-item-',
+          '',
+        ) ??
+        '';
+    if (videoId.isEmpty) return null;
+
+    final title =
+        shortsLockup['overlayMetadata']?['primaryText']?['content']
+            as String? ??
+        '';
+    final viewsLabel =
+        shortsLockup['overlayMetadata']?['secondaryText']?['content']
+            as String? ??
+        '';
+
+    final sources =
+        shortsLockup['thumbnailViewModel']?['image']?['sources']
+            as List<dynamic>?;
+    final thumb = sources != null && sources.isNotEmpty
+        ? sources.last['url'] as String? ?? ''
+        : 'https://i.ytimg.com/vi/$videoId/hqdefault.jpg';
+
+    return ChannelVideoItem(
+      videoId: videoId,
+      title: title,
+      thumbnailUrl: thumb,
+      viewCountLabel: viewsLabel,
+      viewCount: _parseCount(viewsLabel),
+    );
+  }
+
+  ChannelVideoItem _parseFromReel(Map<String, dynamic> reel) {
+    final videoId = reel['videoId'] as String? ?? '';
+    final title =
+        reel['headline']?['simpleText'] as String? ??
+        (reel['headline']?['runs'] as List<dynamic>?)?.firstOrNull?['text']
+            as String? ??
+        '';
+    final viewsLabel =
+        reel['viewCountText']?['simpleText'] as String? ??
+        (reel['viewCountText']?['runs'] as List<dynamic>?)?.firstOrNull?['text']
+            as String? ??
+        '';
+
+    final sources = reel['thumbnail']?['thumbnails'] as List<dynamic>?;
+    final thumb = sources != null && sources.isNotEmpty
+        ? sources.last['url'] as String? ?? ''
+        : 'https://i.ytimg.com/vi/$videoId/hqdefault.jpg';
+
+    return ChannelVideoItem(
+      videoId: videoId,
+      title: title,
+      thumbnailUrl: thumb,
+      viewCountLabel: viewsLabel,
+      viewCount: _parseCount(viewsLabel),
+    );
+  }
+
+  /// Approximates an absolute date from YouTube's relative labels like
+  /// "2 days ago" / "Streamed 1 year ago". Returns null when unparsable
+  /// (e.g. "Scheduled for ..." or localized labels).
+  DateTime? _parseRelativeDate(String text) {
+    final t = text.toLowerCase().replaceAll('streamed', '').trim();
+    final match = RegExp(
+      r'(\d+)\s+(second|minute|hour|day|week|month|year)s?\s+ago',
+    ).firstMatch(t);
+    if (match == null) return null;
+    final n = int.tryParse(match.group(1)!);
+    if (n == null) return null;
+
+    final now = DateTime.now();
+    switch (match.group(2)!) {
+      case 'second':
+        return now.subtract(Duration(seconds: n));
+      case 'minute':
+        return now.subtract(Duration(minutes: n));
+      case 'hour':
+        return now.subtract(Duration(hours: n));
+      case 'week':
+        return now.subtract(Duration(days: n * 7));
+      case 'month':
+        return now.subtract(Duration(days: n * 30));
+      case 'year':
+        return now.subtract(Duration(days: n * 365));
+      default:
+        return now.subtract(Duration(days: n));
     }
   }
 
   @override
-  Future<List<ChannelPlaylistItem>> getPlaylists(String channelId) async {
+  Future<ChannelPlaylistPage> getPlaylists(String channelId) async {
     try {
       final res = await _http.get(
         Uri.parse('https://www.youtube.com/channel/$channelId/playlists?hl=en'),
@@ -366,102 +643,160 @@ class YoutubeExplodeChannelRepository implements ChannelRepository {
       );
 
       final data = _extractInitialData(res.body);
-      if (data == null) return const [];
+      if (data == null) return const ChannelPlaylistPage();
 
-      final tabs =
-          data['contents']?['twoColumnBrowseResultsRenderer']?['tabs']
-              as List<dynamic>?;
-      if (tabs == null) return const [];
+      final contents = _selectedTabGridContents(data);
+      if (contents == null) return const ChannelPlaylistPage();
 
-      final selectedTab = tabs.firstWhere(
-        (t) => t['tabRenderer']?['selected'] == true,
-        orElse: () => null,
-      );
-      if (selectedTab == null) return const [];
+      final page = _parsePlaylistGrid(contents);
 
-      final grid =
-          selectedTab['tabRenderer']?['content']?['richGridRenderer']?['contents']
-              as List<dynamic>? ??
-          selectedTab['tabRenderer']?['content']?['sectionListRenderer']?['contents']
-              as List<dynamic>?;
-      if (grid == null) return const [];
+      // Some channels mark a different tab (e.g. Home) as selected even on
+      // the /playlists URL. Fall back to walking the whole document, which
+      // still finds the "Created playlists" shelves.
+      if (page.items.isEmpty) {
+        return _collectPlaylists(data, <String>{});
+      }
+      return page;
+    } catch (e) {
+      debugPrint('[ChannelRepository.getPlaylists] Failed for $channelId: $e');
+      return const ChannelPlaylistPage();
+    }
+  }
 
-      final playlists = <ChannelPlaylistItem>[];
-      for (final item in grid) {
-        final lockup =
-            item['richItemRenderer']?['content']?['lockupViewModel']
-                as Map<String, dynamic>?;
-        final gridPlaylist =
-            item['gridPlaylistRenderer'] as Map<String, dynamic>?;
+  /// Parses a playlists grid (initial page or continuation response) into
+  /// items + next-page continuation token.
+  ///
+  /// Playlists pages nest their items in several ways depending on the
+  /// channel (richGrid, itemSection > gridRenderer, shelves with
+  /// horizontalListRenderer), so this walks the tree recursively.
+  ChannelPlaylistPage _parsePlaylistGrid(List<dynamic> contents) {
+    final seen = <String>{};
+    final page = _collectPlaylists(contents, seen);
+    return page;
+  }
 
-        if (lockup != null) {
-          final plId = lockup['contentId'] as String? ?? '';
-          final title =
-              lockup['metadata']?['lockupMetadataViewModel']?['title']?['content']
-                  as String? ??
-              '';
-          final sources =
-              lockup['contentImage']?['collectionThumbnailViewModel']?['primaryThumbnail']?['thumbnailViewModel']?['image']?['sources']
-                  as List<dynamic>?;
-          final thumb = sources != null && sources.isNotEmpty
-              ? sources.last['url'] as String? ?? ''
-              : '';
+  /// Recursively collects playlist items + continuation token from [node].
+  ChannelPlaylistPage _collectPlaylists(
+    dynamic node,
+    Set<String> seen,
+  ) {
+    final items = <ChannelPlaylistItem>[];
+    String? continuation;
 
-          String count = '';
-          final metaRows =
-              lockup['metadata']?['lockupMetadataViewModel']?['metadata']?['contentMetadataViewModel']?['metadataRows']
-                  as List<dynamic>?;
-          if (metaRows != null && metaRows.isNotEmpty) {
-            final parts = metaRows.first['metadataParts'] as List<dynamic>?;
-            if (parts != null && parts.isNotEmpty) {
-              count = parts.first['text']?['content'] as String? ?? '';
-            }
+    void walk(dynamic n, int depth) {
+      if (depth > 14) return;
+      if (n is Map<String, dynamic>) {
+        final gridPlaylist = n['gridPlaylistRenderer'];
+        if (gridPlaylist is Map<String, dynamic>) {
+          final pl = _parsePlaylistFromGrid(gridPlaylist);
+          if (pl != null && seen.add(pl.playlistId)) items.add(pl);
+        }
+
+        final lockup = n['lockupViewModel'];
+        if (lockup is Map<String, dynamic>) {
+          // Only playlist lockups — the home tab also shelves videos.
+          final contentType = lockup['contentType'] as String? ?? '';
+          final contentId = lockup['contentId'] as String? ?? '';
+          final isPlaylist =
+              contentType.contains('PLAYLIST') ||
+              contentId.startsWith('PL') ||
+              contentId.startsWith('OLAK5uy') ||
+              contentId.startsWith('UU');
+          if (isPlaylist) {
+            final pl = _parsePlaylistFromLockup(lockup);
+            if (pl != null && seen.add(pl.playlistId)) items.add(pl);
           }
+        }
 
-          if (plId.isNotEmpty && title.isNotEmpty) {
-            playlists.add(
-              ChannelPlaylistItem(
-                playlistId: plId,
-                title: title,
-                thumbnailUrl: thumb,
-                videoCountLabel: count,
-              ),
-            );
-          }
-        } else if (gridPlaylist != null) {
-          final plId = gridPlaylist['playlistId'] as String? ?? '';
-          final title =
-              gridPlaylist['title']?['runs']?[0]?['text'] as String? ??
-              gridPlaylist['title']?['simpleText'] as String? ??
-              '';
-          final count =
-              gridPlaylist['videoCountShortText']?['simpleText'] as String? ??
-              gridPlaylist['videoCountText']?['runs']?[0]?['text'] as String? ??
-              '';
-          final thumbSources =
-              gridPlaylist['thumbnail']?['thumbnails'] as List<dynamic>?;
-          final thumb = thumbSources != null && thumbSources.isNotEmpty
-              ? thumbSources.last['url'] as String? ?? ''
-              : '';
+        final token =
+            n['continuationItemRenderer']?['continuationEndpoint']?['continuationCommand']?['token']
+                as String?;
+        if (token != null && token.isNotEmpty && continuation == null) {
+          continuation = token;
+        }
 
-          if (plId.isNotEmpty && title.isNotEmpty) {
-            playlists.add(
-              ChannelPlaylistItem(
-                playlistId: plId,
-                title: title,
-                thumbnailUrl: thumb,
-                videoCountLabel: count,
-              ),
-            );
+        n.forEach((_, child) => walk(child, depth + 1));
+      } else if (n is List) {
+        for (final e in n) {
+          walk(e, depth);
+        }
+      }
+    }
+
+    walk(node, 0);
+    return ChannelPlaylistPage(
+      items: items,
+      continuationToken: continuation,
+    );
+  }
+
+  ChannelPlaylistItem? _parsePlaylistFromLockup(Map<String, dynamic> lockup) {
+    final plId = lockup['contentId'] as String? ?? '';
+    final title =
+        lockup['metadata']?['lockupMetadataViewModel']?['title']?['content']
+            as String? ??
+        '';
+    final sources =
+        lockup['contentImage']?['collectionThumbnailViewModel']?['primaryThumbnail']?['thumbnailViewModel']?['image']?['sources']
+            as List<dynamic>? ??
+        lockup['contentImage']?['thumbnailViewModel']?['image']?['sources']
+            as List<dynamic>?;
+    final thumb = sources != null && sources.isNotEmpty
+        ? sources.last['url'] as String? ?? ''
+        : '';
+
+    String count = '';
+    final metaRows =
+        lockup['metadata']?['lockupMetadataViewModel']?['metadata']?['contentMetadataViewModel']?['metadataRows']
+            as List<dynamic>?;
+    if (metaRows != null && metaRows.isNotEmpty) {
+      final parts = metaRows.first['metadataParts'] as List<dynamic>?;
+      if (parts != null) {
+        // Prefer a numeric label ("35 videos") over "View full playlist".
+        for (final p in parts) {
+          final text = p['text']?['content'] as String? ?? '';
+          if (RegExp(r'\d').hasMatch(text)) {
+            count = text;
+            break;
           }
         }
       }
-
-      return playlists;
-    } catch (e) {
-      debugPrint('[ChannelRepository.getPlaylists] Failed for $channelId: $e');
-      return const [];
     }
+
+    if (plId.isEmpty || title.isEmpty) return null;
+    return ChannelPlaylistItem(
+      playlistId: plId,
+      title: title,
+      thumbnailUrl: thumb,
+      videoCountLabel: count,
+    );
+  }
+
+  ChannelPlaylistItem? _parsePlaylistFromGrid(
+    Map<String, dynamic> gridPlaylist,
+  ) {
+    final plId = gridPlaylist['playlistId'] as String? ?? '';
+    final title =
+        gridPlaylist['title']?['runs']?[0]?['text'] as String? ??
+        gridPlaylist['title']?['simpleText'] as String? ??
+        '';
+    final count =
+        gridPlaylist['videoCountShortText']?['simpleText'] as String? ??
+        gridPlaylist['videoCountText']?['runs']?[0]?['text'] as String? ??
+        '';
+    final thumbSources =
+        gridPlaylist['thumbnail']?['thumbnails'] as List<dynamic>?;
+    final thumb = thumbSources != null && thumbSources.isNotEmpty
+        ? thumbSources.last['url'] as String? ?? ''
+        : '';
+
+    if (plId.isEmpty || title.isEmpty) return null;
+    return ChannelPlaylistItem(
+      playlistId: plId,
+      title: title,
+      thumbnailUrl: thumb,
+      videoCountLabel: count,
+    );
   }
 
   int? _parseCount(String text) {

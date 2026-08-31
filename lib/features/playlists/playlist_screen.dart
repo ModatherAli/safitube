@@ -72,10 +72,14 @@ class PlaylistView extends StatelessWidget {
               );
             case PlaylistStatus.success:
               final detail = state.detail;
-              if (detail == null || detail.videos.isEmpty) {
+              if (detail == null || state.videos.isEmpty) {
                 return _EmptyView(title: detail?.title ?? 'Playlist');
               }
-              return _PlaylistContent(detail: detail);
+              return _PlaylistContent(
+                detail: detail,
+                videos: state.videos,
+                isLoadingMore: state.isLoadingMore,
+              );
           }
         },
       ),
@@ -83,25 +87,70 @@ class PlaylistView extends StatelessWidget {
   }
 }
 
-class _PlaylistContent extends StatelessWidget {
-  const _PlaylistContent({required this.detail});
+class _PlaylistContent extends StatefulWidget {
+  const _PlaylistContent({
+    required this.detail,
+    required this.videos,
+    required this.isLoadingMore,
+  });
   final PlaylistDetail detail;
+  final List<PlaylistVideoItem> videos;
+  final bool isLoadingMore;
+
+  @override
+  State<_PlaylistContent> createState() => _PlaylistContentState();
+}
+
+class _PlaylistContentState extends State<_PlaylistContent> {
+  late final ScrollController _scroll = ScrollController()
+    ..addListener(_onScroll);
+
+  void _onScroll() {
+    if (!_scroll.hasClients) return;
+    if (_scroll.position.extentAfter < 600) {
+      context.read<PlaylistBloc>().add(const PlaylistNextPageRequested());
+    }
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final text = theme.textTheme;
+    final detail = widget.detail;
+    final videos = widget.videos;
 
     return CustomScrollView(
+      controller: _scroll,
       slivers: [
         SliverToBoxAdapter(child: _PlaylistHeader(detail: detail)),
         SliverList.separated(
-          itemCount: detail.videos.length,
+          itemCount: videos.length + 1,
           separatorBuilder: (context, index) =>
               const Divider(height: 1, indent: 16, endIndent: 16),
           itemBuilder: (context, index) {
-            final v = detail.videos[index];
+            // Footer: spinner while the next page loads.
+            if (index >= videos.length) {
+              return Padding(
+                padding: const EdgeInsets.symmetric(vertical: 20),
+                child: Center(
+                  child: widget.isLoadingMore || detail.hasMore
+                      ? const SizedBox(
+                          width: 26,
+                          height: 26,
+                          child: CircularProgressIndicator(strokeWidth: 2.5),
+                        )
+                      : const SizedBox(height: 26),
+                ),
+              );
+            }
+            final v = videos[index];
             return InkWell(
               onTap: () => Navigator.of(
                 context,

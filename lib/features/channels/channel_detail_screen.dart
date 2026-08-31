@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/widgets/shimmer_loading.dart';
+import '../playlists/playlist_screen.dart';
 import '../player/player_screen.dart';
 import 'bloc/channel_detail_bloc.dart';
 import 'bloc/channel_detail_event.dart';
@@ -20,7 +21,9 @@ class ChannelDetailScreen extends StatelessWidget {
   final String channelId;
 
   static Route<void> route(String channelId) {
-    return MaterialPageRoute(builder: (context) => ChannelDetailScreen(channelId: channelId));
+    return MaterialPageRoute(
+      builder: (context) => ChannelDetailScreen(channelId: channelId),
+    );
   }
 
   @override
@@ -42,25 +45,19 @@ class ChannelDetailView extends StatefulWidget {
   State<ChannelDetailView> createState() => _ChannelDetailViewState();
 }
 
-class _ChannelDetailViewState extends State<ChannelDetailView> with TickerProviderStateMixin {
+class _ChannelDetailViewState extends State<ChannelDetailView>
+    with TickerProviderStateMixin {
   TabController? _tabController;
   int _tabCount = 0;
 
   void _updateTabController(ChannelDetailState state) {
-    final count = _calculateTabCount(state);
+    // Content tabs the channel actually advertises + About.
+    final count = state.availableTabs().length + 1;
     if (_tabController == null || _tabCount != count) {
       _tabController?.dispose();
       _tabCount = count;
       _tabController = TabController(length: count, vsync: this);
     }
-  }
-
-  int _calculateTabCount(ChannelDetailState state) {
-    int count = 2; // Videos and About always present
-    if (state.shorts.isNotEmpty) count++;
-    if (state.streams.isNotEmpty) count++;
-    if (state.playlists.isNotEmpty) count++;
-    return count;
   }
 
   @override
@@ -105,44 +102,58 @@ class _ChannelDetailViewState extends State<ChannelDetailView> with TickerProvid
             final detail = state.detail!;
             _updateTabController(state);
 
-            // Construct tabs and tab views dynamically based on available content
+            // Construct tabs dynamically based on the content tabs the
+            // channel actually advertises (Videos / Shorts / Live / Playlists).
             final tabs = <Tab>[];
             final tabViews = <Widget>[];
+            final availableTabs = state.availableTabs();
 
             // 1. Videos Tab
-            tabs.add(Tab(text: 'Videos'));
-            tabViews.add(_VideosTabView(videos: state.videos));
+            tabs.add(const Tab(text: 'Videos'));
+            tabViews.add(
+              _VideosTabView(tab: ChannelTab.videos, data: state.videos),
+            );
 
-            // 2. Shorts Tab (if available)
-            if (state.shorts.isNotEmpty) {
-              tabs.add(Tab(text: 'Shorts'));
-              tabViews.add(_ShortsTabView(shorts: state.shorts));
+            // 2. Shorts Tab (if the channel has one)
+            if (availableTabs.contains(ChannelTab.shorts)) {
+              tabs.add(const Tab(text: 'Shorts'));
+              tabViews.add(
+                _ShortsTabView(tab: ChannelTab.shorts, data: state.shorts),
+              );
             }
 
-            // 3. Streams Tab (if available)
-            if (state.streams.isNotEmpty) {
-              final liveCount = state.streams.where((s) => s.isLive).length;
+            // 3. Live Tab (if the channel has one)
+            if (availableTabs.contains(ChannelTab.streams)) {
+              final liveCount = state.streams.items
+                  .where((s) => s.isLive)
+                  .length;
               tabs.add(
                 Tab(
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       if (liveCount > 0) ...[
-                        const Icon(Icons.circle, size: 7, color: Color(0xFFFF3B30)),
+                        const Icon(
+                          Icons.circle,
+                          size: 7,
+                          color: Color(0xFFFF3B30),
+                        ),
                         const SizedBox(width: 5),
                       ],
-                      Text('Live'),
+                      const Text('Live'),
                     ],
                   ),
                 ),
               );
-              tabViews.add(_VideosTabView(videos: state.streams));
+              tabViews.add(
+                _VideosTabView(tab: ChannelTab.streams, data: state.streams),
+              );
             }
 
-            // 4. Playlists Tab (if available)
-            if (state.playlists.isNotEmpty) {
-              tabs.add(Tab(text: 'Playlists'));
-              tabViews.add(_PlaylistsTabView(playlists: state.playlists));
+            // 4. Playlists Tab (if the channel has one)
+            if (availableTabs.contains(ChannelTab.playlists)) {
+              tabs.add(const Tab(text: 'Playlists'));
+              tabViews.add(_PlaylistsTabView(data: state.playlists));
             }
 
             // 5. About Tab
@@ -161,7 +172,11 @@ class _ChannelDetailViewState extends State<ChannelDetailView> with TickerProvid
                       child: CircleAvatar(
                         backgroundColor: Colors.black.withValues(alpha: 0.5),
                         child: IconButton(
-                          icon: const Icon(Icons.arrow_back_rounded, color: Colors.white, size: 20),
+                          icon: const Icon(
+                            Icons.arrow_back_rounded,
+                            color: Colors.white,
+                            size: 20,
+                          ),
                           onPressed: () => Navigator.of(context).pop(),
                         ),
                       ),
@@ -174,8 +189,9 @@ class _ChannelDetailViewState extends State<ChannelDetailView> with TickerProvid
                             CachedNetworkImage(
                               imageUrl: detail.bannerUrl,
                               fit: BoxFit.cover,
-                              placeholder: (context, url) =>
-                                  Container(color: scheme.surfaceContainerHighest),
+                              placeholder: (context, url) => Container(
+                                color: scheme.surfaceContainerHighest,
+                              ),
                               errorWidget: (context, url, error) => Container(
                                 decoration: BoxDecoration(
                                   gradient: LinearGradient(
@@ -236,10 +252,15 @@ class _ChannelDetailViewState extends State<ChannelDetailView> with TickerProvid
                                 height: 68,
                                 decoration: BoxDecoration(
                                   shape: BoxShape.circle,
-                                  border: Border.all(color: scheme.surface, width: 3),
+                                  border: Border.all(
+                                    color: scheme.surface,
+                                    width: 3,
+                                  ),
                                   boxShadow: [
                                     BoxShadow(
-                                      color: Colors.black.withValues(alpha: 0.12),
+                                      color: Colors.black.withValues(
+                                        alpha: 0.12,
+                                      ),
                                       blurRadius: 10,
                                       offset: const Offset(0, 4),
                                     ),
@@ -259,14 +280,15 @@ class _ChannelDetailViewState extends State<ChannelDetailView> with TickerProvid
                                         color: scheme.onSurfaceVariant,
                                       ),
                                     ),
-                                    errorWidget: (context, url, error) => Container(
-                                      color: scheme.surfaceContainerHighest,
-                                      child: Icon(
-                                        Icons.person_rounded,
-                                        size: 34,
-                                        color: scheme.onSurfaceVariant,
-                                      ),
-                                    ),
+                                    errorWidget: (context, url, error) =>
+                                        Container(
+                                          color: scheme.surfaceContainerHighest,
+                                          child: Icon(
+                                            Icons.person_rounded,
+                                            size: 34,
+                                            color: scheme.onSurfaceVariant,
+                                          ),
+                                        ),
                                   ),
                                 ),
                               ),
@@ -297,7 +319,9 @@ class _ChannelDetailViewState extends State<ChannelDetailView> with TickerProvid
                                     const SizedBox(height: 3),
                                     Row(
                                       children: [
-                                        if (detail.subscriberCountLabel.isNotEmpty)
+                                        if (detail
+                                            .subscriberCountLabel
+                                            .isNotEmpty)
                                           Flexible(
                                             child: Text(
                                               detail.subscriberCountLabel,
@@ -308,7 +332,9 @@ class _ChannelDetailViewState extends State<ChannelDetailView> with TickerProvid
                                               ),
                                             ),
                                           ),
-                                        if (detail.subscriberCountLabel.isNotEmpty &&
+                                        if (detail
+                                                .subscriberCountLabel
+                                                .isNotEmpty &&
                                             detail.videoCountLabel.isNotEmpty)
                                           const Text(' • '),
                                         if (detail.videoCountLabel.isNotEmpty)
@@ -363,7 +389,10 @@ class _ChannelDetailViewState extends State<ChannelDetailView> with TickerProvid
                         indicatorWeight: 2.5,
                         labelColor: scheme.primary,
                         unselectedLabelColor: scheme.onSurfaceVariant,
-                        labelStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                        labelStyle: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 13.5,
+                        ),
                         unselectedLabelStyle: const TextStyle(
                           fontWeight: FontWeight.w500,
                           fontSize: 13.5,
@@ -373,7 +402,10 @@ class _ChannelDetailViewState extends State<ChannelDetailView> with TickerProvid
                     ),
                   ),
                 ],
-                body: TabBarView(controller: _tabController, children: tabViews),
+                body: TabBarView(
+                  controller: _tabController,
+                  children: tabViews,
+                ),
               ),
             );
         }
@@ -385,181 +417,250 @@ class _ChannelDetailViewState extends State<ChannelDetailView> with TickerProvid
 // ─────────────────────────────────────────────────────────────────────────────
 // Videos & Streams Tab
 // ─────────────────────────────────────────────────────────────────────────────
-class _VideosTabView extends StatelessWidget {
-  const _VideosTabView({required this.videos});
-  final List<ChannelVideoItem> videos;
+class _VideosTabView extends StatefulWidget {
+  const _VideosTabView({required this.tab, required this.data});
+  final ChannelTab tab;
+  final ChannelTabData data;
+
+  @override
+  State<_VideosTabView> createState() => _VideosTabViewState();
+}
+
+class _VideosTabViewState extends State<_VideosTabView> {
+  late final ScrollController _scroll = ScrollController()
+    ..addListener(_onScroll);
+
+  void _onScroll() {
+    if (!_scroll.hasClients) return;
+    if (_scroll.position.extentAfter < 600) {
+      context.read<ChannelDetailBloc>().add(
+        ChannelTabNextPageRequested(widget.tab),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final text = theme.textTheme;
+    final data = widget.data;
+    final videos = data.items;
 
-    if (videos.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(32),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(Icons.video_library_outlined, size: 54, color: scheme.onSurfaceVariant),
-              const SizedBox(height: 14),
-              Text(
-                'No content found',
-                style: text.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
-              ),
-            ],
+    return Column(
+      children: [
+        _TabFilterBar(
+          selected: data.selectedSort,
+          onSelected: (sort) => context.read<ChannelDetailBloc>().add(
+            ChannelTabSortChanged(widget.tab, sort),
           ),
         ),
-      );
-    }
-
-    return RefreshIndicator(
-      onRefresh: () async {
-        final state = context.read<ChannelDetailBloc>().state;
-        context.read<ChannelDetailBloc>().add(ChannelDetailRefreshRequested(state.channelId));
-        await Future.delayed(const Duration(milliseconds: 600));
-      },
-      child: ListView.separated(
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        itemCount: videos.length,
-        separatorBuilder: (context, index) => const Divider(height: 1, indent: 16, endIndent: 16),
-        itemBuilder: (context, index) {
-          final v = videos[index];
-          return InkWell(
-            onTap: () => Navigator.of(context).push(PlayerScreen.route(v.videoId, title: v.title)),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // Thumbnail
-                  SizedBox(
-                    width: 144,
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(12),
-                      child: AspectRatio(
-                        aspectRatio: 16 / 9,
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            CachedNetworkImage(
-                              imageUrl: v.thumbnailUrl.isNotEmpty
-                                  ? v.thumbnailUrl
-                                  : 'https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg',
-                              fit: BoxFit.cover,
-                              placeholder: (context, url) =>
-                                  Container(color: scheme.surfaceContainerHighest),
-                              errorWidget: (context, url, error) => CachedNetworkImage(
-                                imageUrl: 'https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg',
-                                fit: BoxFit.cover,
-                                placeholder: (context, url) =>
-                                    Container(color: scheme.surfaceContainerHighest),
-                                errorWidget: (context, url, error) => Container(
-                                  color: scheme.surfaceContainerHighest,
-                                  child: Icon(
-                                    Icons.broken_image_outlined,
-                                    size: 24,
-                                    color: scheme.onSurfaceVariant,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            if (v.durationLabel.isNotEmpty)
-                              Positioned(
-                                right: 6,
-                                bottom: 6,
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                  decoration: BoxDecoration(
-                                    color: Colors.black.withValues(alpha: 0.75),
-                                    borderRadius: BorderRadius.circular(6),
-                                  ),
-                                  child: Text(
-                                    v.durationLabel,
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 10.5,
-                                      fontWeight: FontWeight.w600,
+        Expanded(
+          child: data.isLoading
+              ? const Center(child: CircularProgressIndicator(strokeWidth: 2.5))
+              : videos.isEmpty
+              ? _EmptyTab(
+                  icon: Icons.video_library_outlined,
+                  message: 'No content found',
+                )
+              : RefreshIndicator(
+                  onRefresh: () async {
+                    final state = context.read<ChannelDetailBloc>().state;
+                    context.read<ChannelDetailBloc>().add(
+                      ChannelDetailRefreshRequested(state.channelId),
+                    );
+                    await Future.delayed(const Duration(milliseconds: 600));
+                  },
+                  child: ListView.separated(
+                    controller: _scroll,
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    itemCount: videos.length + 1,
+                    separatorBuilder: (context, index) =>
+                        const Divider(height: 1, indent: 16, endIndent: 16),
+                    itemBuilder: (context, index) {
+                      if (index >= videos.length) {
+                        return _TabFooter(isLoadingMore: data.isLoadingMore);
+                      }
+                      final v = videos[index];
+                      return InkWell(
+                        onTap: () => Navigator.of(
+                          context,
+                        ).push(PlayerScreen.route(v.videoId, title: v.title)),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 8,
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              // Thumbnail
+                              SizedBox(
+                                width: 144,
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(12),
+                                  child: AspectRatio(
+                                    aspectRatio: 16 / 9,
+                                    child: Stack(
+                                      fit: StackFit.expand,
+                                      children: [
+                                        CachedNetworkImage(
+                                          imageUrl: v.thumbnailUrl.isNotEmpty
+                                              ? v.thumbnailUrl
+                                              : 'https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg',
+                                          fit: BoxFit.cover,
+                                          placeholder: (context, url) =>
+                                              Container(
+                                                color: scheme
+                                                    .surfaceContainerHighest,
+                                              ),
+                                          errorWidget: (context, url, error) =>
+                                              CachedNetworkImage(
+                                                imageUrl:
+                                                    'https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg',
+                                                fit: BoxFit.cover,
+                                                placeholder: (context, url) =>
+                                                    Container(
+                                                      color: scheme
+                                                          .surfaceContainerHighest,
+                                                    ),
+                                                errorWidget:
+                                                    (
+                                                      context,
+                                                      url,
+                                                      error,
+                                                    ) => Container(
+                                                      color: scheme
+                                                          .surfaceContainerHighest,
+                                                      child: Icon(
+                                                        Icons
+                                                            .broken_image_outlined,
+                                                        size: 24,
+                                                        color: scheme
+                                                            .onSurfaceVariant,
+                                                      ),
+                                                    ),
+                                              ),
+                                        ),
+                                        if (v.durationLabel.isNotEmpty)
+                                          Positioned(
+                                            right: 6,
+                                            bottom: 6,
+                                            child: Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 6,
+                                                    vertical: 2,
+                                                  ),
+                                              decoration: BoxDecoration(
+                                                color: Colors.black.withValues(
+                                                  alpha: 0.75,
+                                                ),
+                                                borderRadius:
+                                                    BorderRadius.circular(6),
+                                              ),
+                                              child: Text(
+                                                v.durationLabel,
+                                                style: const TextStyle(
+                                                  color: Colors.white,
+                                                  fontSize: 10.5,
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        if (v.isLive)
+                                          Positioned(
+                                            left: 6,
+                                            bottom: 6,
+                                            child: Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 6,
+                                                    vertical: 2,
+                                                  ),
+                                              decoration: BoxDecoration(
+                                                color: const Color(0xFFFF3B30),
+                                                borderRadius:
+                                                    BorderRadius.circular(5),
+                                              ),
+                                              child: const Text(
+                                                'LIVE',
+                                                style: TextStyle(
+                                                  color: Colors.white,
+                                                  fontSize: 9.5,
+                                                  fontWeight: FontWeight.w700,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                      ],
                                     ),
                                   ),
                                 ),
                               ),
-                            if (v.isLive)
-                              Positioned(
-                                left: 6,
-                                bottom: 6,
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFFFF3B30),
-                                    borderRadius: BorderRadius.circular(5),
-                                  ),
-                                  child: const Text(
-                                    'LIVE',
-                                    style: TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 9.5,
-                                      fontWeight: FontWeight.w700,
+                              const SizedBox(width: 14),
+
+                              // Metadata
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      v.title,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: text.titleSmall?.copyWith(
+                                        fontWeight: FontWeight.w600,
+                                        height: 1.3,
+                                      ),
                                     ),
-                                  ),
+                                    const SizedBox(height: 5),
+                                    Row(
+                                      children: [
+                                        if (v.viewCountLabel.isNotEmpty)
+                                          Text(
+                                            v.viewCountLabel,
+                                            style: text.bodySmall?.copyWith(
+                                              color: scheme.onSurfaceVariant
+                                                  .withValues(alpha: 0.8),
+                                            ),
+                                          ),
+                                        if (v.viewCountLabel.isNotEmpty &&
+                                            v.uploadDateLabel.isNotEmpty)
+                                          const Text(' • '),
+                                        if (v.uploadDateLabel.isNotEmpty)
+                                          Expanded(
+                                            child: Text(
+                                              v.uploadDateLabel,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: text.bodySmall?.copyWith(
+                                                color: scheme.onSurfaceVariant
+                                                    .withValues(alpha: 0.8),
+                                              ),
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                  ],
                                 ),
                               ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-
-                  // Metadata
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          v.title,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: text.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w600,
-                            height: 1.3,
+                            ],
                           ),
                         ),
-                        const SizedBox(height: 5),
-                        Row(
-                          children: [
-                            if (v.viewCountLabel.isNotEmpty)
-                              Text(
-                                v.viewCountLabel,
-                                style: text.bodySmall?.copyWith(
-                                  color: scheme.onSurfaceVariant.withValues(alpha: 0.8),
-                                ),
-                              ),
-                            if (v.viewCountLabel.isNotEmpty && v.uploadDateLabel.isNotEmpty)
-                              const Text(' • '),
-                            if (v.uploadDateLabel.isNotEmpty)
-                              Expanded(
-                                child: Text(
-                                  v.uploadDateLabel,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: text.bodySmall?.copyWith(
-                                    color: scheme.onSurfaceVariant.withValues(alpha: 0.8),
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ],
-                    ),
+                      );
+                    },
                   ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
+                ),
+        ),
+      ],
     );
   }
 }
@@ -567,28 +668,69 @@ class _VideosTabView extends StatelessWidget {
 // ─────────────────────────────────────────────────────────────────────────────
 // Shorts Tab (Vertical Grid)
 // ─────────────────────────────────────────────────────────────────────────────
-class _ShortsTabView extends StatelessWidget {
-  const _ShortsTabView({required this.shorts});
-  final List<ChannelVideoItem> shorts;
+class _ShortsTabView extends StatefulWidget {
+  const _ShortsTabView({required this.tab, required this.data});
+  final ChannelTab tab;
+  final ChannelTabData data;
+
+  @override
+  State<_ShortsTabView> createState() => _ShortsTabViewState();
+}
+
+class _ShortsTabViewState extends State<_ShortsTabView> {
+  late final ScrollController _scroll = ScrollController()
+    ..addListener(_onScroll);
+
+  void _onScroll() {
+    if (!_scroll.hasClients) return;
+    if (_scroll.position.extentAfter < 600) {
+      context.read<ChannelDetailBloc>().add(
+        ChannelTabNextPageRequested(widget.tab),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final data = widget.data;
+    final shorts = data.items;
+
+    if (shorts.isEmpty && data.isLoading) {
+      return const Center(child: CircularProgressIndicator(strokeWidth: 2.5));
+    }
+    if (shorts.isEmpty) {
+      return const _EmptyTab(
+        icon: Icons.movie_outlined,
+        message: 'No shorts found',
+      );
+    }
 
     return GridView.builder(
-      padding: const EdgeInsets.all(12),
+      controller: _scroll,
+      padding: const EdgeInsets.only(left: 12, right: 12, top: 12, bottom: 16),
       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: 3,
         childAspectRatio: 9 / 16,
         crossAxisSpacing: 10,
         mainAxisSpacing: 10,
       ),
-      itemCount: shorts.length,
+      itemCount: shorts.length + 1,
       itemBuilder: (context, index) {
+        if (index >= shorts.length) {
+          return _TabFooter(isLoadingMore: data.isLoadingMore);
+        }
         final item = shorts[index];
         return InkWell(
-          onTap: () =>
-              Navigator.of(context).push(PlayerScreen.route(item.videoId, title: item.title)),
+          onTap: () => Navigator.of(
+            context,
+          ).push(PlayerScreen.route(item.videoId, title: item.title)),
           borderRadius: BorderRadius.circular(12),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(12),
@@ -600,7 +742,8 @@ class _ShortsTabView extends StatelessWidget {
                       ? item.thumbnailUrl
                       : 'https://i.ytimg.com/vi/${item.videoId}/hqdefault.jpg',
                   fit: BoxFit.cover,
-                  placeholder: (context, url) => Container(color: scheme.surfaceContainerHighest),
+                  placeholder: (context, url) =>
+                      Container(color: scheme.surfaceContainerHighest),
                   errorWidget: (context, url, error) =>
                       Container(color: scheme.surfaceContainerHighest),
                 ),
@@ -610,7 +753,10 @@ class _ShortsTabView extends StatelessWidget {
                     gradient: LinearGradient(
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
-                      colors: [Colors.transparent, Colors.black.withValues(alpha: 0.8)],
+                      colors: [
+                        Colors.transparent,
+                        Colors.black.withValues(alpha: 0.8),
+                      ],
                     ),
                   ),
                 ),
@@ -658,101 +804,250 @@ class _ShortsTabView extends StatelessWidget {
 // ─────────────────────────────────────────────────────────────────────────────
 // Playlists Tab
 // ─────────────────────────────────────────────────────────────────────────────
-class _PlaylistsTabView extends StatelessWidget {
-  const _PlaylistsTabView({required this.playlists});
-  final List<ChannelPlaylistItem> playlists;
+class _PlaylistsTabView extends StatefulWidget {
+  const _PlaylistsTabView({required this.data});
+  final ChannelPlaylistTabData data;
+
+  @override
+  State<_PlaylistsTabView> createState() => _PlaylistsTabViewState();
+}
+
+class _PlaylistsTabViewState extends State<_PlaylistsTabView> {
+  late final ScrollController _scroll = ScrollController()
+    ..addListener(_onScroll);
+
+  void _onScroll() {
+    if (!_scroll.hasClients) return;
+    if (_scroll.position.extentAfter < 600) {
+      context.read<ChannelDetailBloc>().add(
+        const ChannelTabNextPageRequested(ChannelTab.playlists),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
+    final data = widget.data;
+    final playlists = data.items;
+
+    if (playlists.isEmpty && data.isLoading) {
+      return const Center(child: CircularProgressIndicator(strokeWidth: 2.5));
+    }
+    if (playlists.isEmpty) {
+      return const _EmptyTab(
+        icon: Icons.playlist_play_rounded,
+        message: 'No playlists found',
+      );
+    }
 
     return ListView.separated(
+      controller: _scroll,
       padding: const EdgeInsets.all(16),
-      itemCount: playlists.length,
+      itemCount: playlists.length + 1,
       separatorBuilder: (context, index) => const SizedBox(height: 12),
       itemBuilder: (context, index) {
+        if (index >= playlists.length) {
+          return _TabFooter(isLoadingMore: data.isLoadingMore);
+        }
         final pl = playlists[index];
         return Card(
           clipBehavior: Clip.antiAlias,
-          child: Row(
-            children: [
-              SizedBox(
-                width: 130,
-                child: AspectRatio(
-                  aspectRatio: 16 / 9,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      if (pl.thumbnailUrl.isNotEmpty)
-                        CachedNetworkImage(
-                          imageUrl: pl.thumbnailUrl,
-                          fit: BoxFit.cover,
-                          placeholder: (context, url) =>
-                              Container(color: scheme.surfaceContainerHighest),
-                          errorWidget: (context, url, error) =>
-                              Container(color: scheme.surfaceContainerHighest),
-                        )
-                      else
-                        Container(color: scheme.surfaceContainerHighest),
-                      Positioned(
-                        right: 0,
-                        top: 0,
-                        bottom: 0,
-                        width: 42,
-                        child: Container(
-                          color: Colors.black.withValues(alpha: 0.65),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              const Icon(
-                                Icons.playlist_play_rounded,
-                                color: Colors.white,
-                                size: 20,
-                              ),
-                              if (pl.videoCountLabel.isNotEmpty)
-                                Text(
-                                  pl.videoCountLabel,
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w600,
-                                  ),
+          child: InkWell(
+            onTap: () =>
+                Navigator.of(context).push(PlaylistScreen.route(pl.playlistId)),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 130,
+                  child: AspectRatio(
+                    aspectRatio: 16 / 9,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        if (pl.thumbnailUrl.isNotEmpty)
+                          CachedNetworkImage(
+                            imageUrl: pl.thumbnailUrl,
+                            fit: BoxFit.cover,
+                            placeholder: (context, url) => Container(
+                              color: scheme.surfaceContainerHighest,
+                            ),
+                            errorWidget: (context, url, error) => Container(
+                              color: scheme.surfaceContainerHighest,
+                            ),
+                          )
+                        else
+                          Container(color: scheme.surfaceContainerHighest),
+                        Positioned(
+                          right: 0,
+                          top: 0,
+                          bottom: 0,
+                          width: 42,
+                          child: Container(
+                            color: Colors.black.withValues(alpha: 0.65),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                const Icon(
+                                  Icons.playlist_play_rounded,
+                                  color: Colors.white,
+                                  size: 20,
                                 ),
-                            ],
+                                if (pl.videoCountLabel.isNotEmpty)
+                                  Text(
+                                    pl.videoCountLabel,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                              ],
+                            ),
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        pl.title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: text.titleSmall?.copyWith(fontWeight: FontWeight.w600),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Playlist',
-                        style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-                      ),
-                    ],
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 8,
+                      horizontal: 6,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          pl.title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: text.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Playlist',
+                          style: text.bodySmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         );
       },
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Tab filter bar (Latest / Popular / Oldest — like YouTube's chips)
+// ─────────────────────────────────────────────────────────────────────────────
+class _TabFilterBar extends StatelessWidget {
+  const _TabFilterBar({required this.selected, required this.onSelected});
+  final ChannelSortOption? selected;
+  final ValueChanged<ChannelSortOption> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+
+    Widget chip(String label, ChannelSortOption option) {
+      final isSelected = (selected ?? ChannelSortOption.latest) == option;
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: ChoiceChip(
+          label: Text(label),
+          selected: isSelected,
+          showCheckmark: false,
+          visualDensity: VisualDensity.compact,
+          labelStyle: TextStyle(
+            fontSize: 12.5,
+            fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+          ),
+          selectedColor: scheme.primaryContainer,
+          onSelected: (_) => onSelected(option),
+        ),
+      );
+    }
+
+    return SizedBox(
+      height: 42,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        children: [
+          chip('Latest', ChannelSortOption.latest),
+          chip('Popular', ChannelSortOption.popular),
+          chip('Oldest', ChannelSortOption.oldest),
+        ],
+      ),
+    );
+  }
+}
+
+/// Spinner footer shown while the next page loads.
+class _TabFooter extends StatelessWidget {
+  const _TabFooter({required this.isLoadingMore});
+  final bool isLoadingMore;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 20),
+      child: Center(
+        child: isLoadingMore
+            ? const SizedBox(
+                width: 26,
+                height: 26,
+                child: CircularProgressIndicator(strokeWidth: 2.5),
+              )
+            : const SizedBox(height: 26),
+      ),
+    );
+  }
+}
+
+/// Empty state used across channel content tabs.
+class _EmptyTab extends StatelessWidget {
+  const _EmptyTab({required this.icon, required this.message});
+  final IconData icon;
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, size: 54, color: scheme.onSurfaceVariant),
+            const SizedBox(height: 14),
+            Text(
+              message,
+              style: text.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -790,12 +1085,17 @@ class _AboutTabView extends StatelessWidget {
                 children: [
                   Text(
                     'About Channel',
-                    style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+                    style: text.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                   const SizedBox(height: 8),
                   Text(
                     detail.description,
-                    style: text.bodyMedium?.copyWith(color: scheme.onSurface, height: 1.5),
+                    style: text.bodyMedium?.copyWith(
+                      color: scheme.onSurface,
+                      height: 1.5,
+                    ),
                   ),
                 ],
               ),
@@ -811,7 +1111,10 @@ class _AboutTabView extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Stats & Info', style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+                Text(
+                  'Stats & Info',
+                  style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+                ),
                 const SizedBox(height: 12),
                 if (detail.subscriberCountLabel.isNotEmpty)
                   _RowInfo(
@@ -837,7 +1140,11 @@ class _AboutTabView extends StatelessWidget {
                 ],
                 if (detail.country != null && detail.country!.isNotEmpty) ...[
                   const Divider(height: 16),
-                  _RowInfo(icon: Icons.public_outlined, label: 'Country', value: detail.country!),
+                  _RowInfo(
+                    icon: Icons.public_outlined,
+                    label: 'Country',
+                    value: detail.country!,
+                  ),
                 ],
               ],
             ),
@@ -853,7 +1160,12 @@ class _AboutTabView extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Links', style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+                  Text(
+                    'Links',
+                    style: text.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                   const SizedBox(height: 8),
                   for (final link in detail.links)
                     ListTile(
@@ -861,13 +1173,17 @@ class _AboutTabView extends StatelessWidget {
                       leading: Icon(Icons.link_rounded, color: scheme.primary),
                       title: Text(
                         link.title,
-                        style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+                        style: text.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                       subtitle: Text(
                         link.url,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                        style: text.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
                       ),
                       onTap: () => _openUrl(link.url),
                     ),
@@ -882,7 +1198,11 @@ class _AboutTabView extends StatelessWidget {
 }
 
 class _RowInfo extends StatelessWidget {
-  const _RowInfo({required this.icon, required this.label, required this.value});
+  const _RowInfo({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
 
   final IconData icon;
   final String label;
@@ -897,9 +1217,15 @@ class _RowInfo extends StatelessWidget {
       children: [
         Icon(icon, size: 18, color: scheme.onSurfaceVariant),
         const SizedBox(width: 10),
-        Text(label, style: text.bodyMedium?.copyWith(color: scheme.onSurfaceVariant)),
+        Text(
+          label,
+          style: text.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+        ),
         const Spacer(),
-        Text(value, style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
+        Text(
+          value,
+          style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+        ),
       ],
     );
   }
@@ -923,8 +1249,15 @@ class _ErrorView extends StatelessWidget {
             Container(
               width: 72,
               height: 72,
-              decoration: BoxDecoration(color: scheme.errorContainer, shape: BoxShape.circle),
-              child: Icon(Icons.error_outline_rounded, size: 36, color: scheme.onErrorContainer),
+              decoration: BoxDecoration(
+                color: scheme.errorContainer,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                Icons.error_outline_rounded,
+                size: 36,
+                color: scheme.onErrorContainer,
+              ),
             ),
             const SizedBox(height: 18),
             const Text(
@@ -939,8 +1272,9 @@ class _ErrorView extends StatelessWidget {
             ),
             const SizedBox(height: 24),
             FilledButton.icon(
-              onPressed: () =>
-                  context.read<ChannelDetailBloc>().add(ChannelDetailRequested(channelId)),
+              onPressed: () => context.read<ChannelDetailBloc>().add(
+                ChannelDetailRequested(channelId),
+              ),
               icon: const Icon(Icons.refresh_rounded, size: 18),
               label: const Text('Retry'),
             ),
@@ -961,12 +1295,19 @@ class _SliverTabBarDelegate extends SliverPersistentHeaderDelegate {
   double get maxExtent => tabBar.preferredSize.height;
 
   @override
-  Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) {
+  Widget build(
+    BuildContext context,
+    double shrinkOffset,
+    bool overlapsContent,
+  ) {
     return Container(
       decoration: BoxDecoration(
         color: Theme.of(context).scaffoldBackgroundColor,
         border: Border(
-          bottom: BorderSide(color: Theme.of(context).colorScheme.outlineVariant, width: 1),
+          bottom: BorderSide(
+            color: Theme.of(context).colorScheme.outlineVariant,
+            width: 1,
+          ),
         ),
       ),
       child: tabBar,
@@ -1031,7 +1372,9 @@ class _SubscribeButton extends StatelessWidget {
                   style: OutlinedButton.styleFrom(
                     padding: const EdgeInsets.symmetric(horizontal: 14),
                     side: BorderSide(color: scheme.outlineVariant),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(18),
+                    ),
                   ),
                   child: Text(
                     'Subscribed',
@@ -1046,11 +1389,16 @@ class _SubscribeButton extends StatelessWidget {
                   onPressed: () => _toggle(context),
                   style: FilledButton.styleFrom(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(18),
+                    ),
                   ),
                   child: const Text(
                     'Subscribe',
-                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
         );

@@ -7,6 +7,12 @@ import 'models/playlist_detail.dart';
 
 abstract class PlaylistRepository {
   Future<PlaylistDetail> getPlaylist(String playlistId);
+
+  /// Next page of playlist videos via a continuation token.
+  Future<List<PlaylistVideoItem>> fetchNextPage({
+    required String playlistId,
+    required String token,
+  });
 }
 
 class PlaylistFailure implements Exception {
@@ -49,6 +55,48 @@ class YoutubeExplodePlaylistRepository implements PlaylistRepository {
     }
   }
 
+  @override
+  Future<List<PlaylistVideoItem>> fetchNextPage({
+    required String playlistId,
+    required String token,
+  }) async {
+    try {
+      final res = await _http.post(
+        Uri.parse(
+          'https://www.youtube.com/youtubei/v1/browse?key=AIzaSyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8&continuation=${Uri.encodeComponent(token)}',
+        ),
+        headers: {..._headers, 'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'context': {
+            'client': {
+              'clientName': 'WEB',
+              'clientVersion': '2.20240101.00.00',
+              'hl': 'en',
+              'gl': 'US',
+            },
+          },
+        }),
+      );
+
+      final data = jsonDecode(res.body) as Map<String, dynamic>;
+      final actions = data['onResponseReceivedActions'] as List<dynamic>?;
+      dynamic items;
+      for (final a in (actions ?? const [])) {
+        items =
+            a['appendContinuationItemsAction']?['continuationItems'] ??
+            a['reloadContinuationItemsCommand']?['continuationItems'];
+        if (items != null) break;
+      }
+      if (items == null) return const [];
+
+      final page = _collectVideos(items, <String>{}, 0);
+      return page.items;
+    } catch (e) {
+      debugPrint('[PlaylistRepository.fetchNextPage] Failed: $e');
+      return const [];
+    }
+  }
+
   Map<String, dynamic>? _extractInitialData(String html) {
     final match =
         RegExp(
@@ -70,51 +118,88 @@ class YoutubeExplodePlaylistRepository implements PlaylistRepository {
   }
 
   PlaylistDetail _parsePlaylist(String playlistId, Map<String, dynamic> data) {
+    // ── Header ────────────────────────────────────────────────────────────
+    // New layout (2024+): pageHeaderRenderer > pageHeaderViewModel.
+    // Old layout: playlistHeaderRenderer.
+    final phvm =
+        data['header']?['pageHeaderRenderer']?['content']?['pageHeaderViewModel']
+            as Map<String, dynamic>?;
     final header =
         data['header']?['playlistHeaderRenderer'] as Map<String, dynamic>?;
 
-    final title = _simpleText(header?['title']) ?? '';
-    final author = _runsText(header?['ownerText']);
-    final videoCountLabel = _runsText(header?['numVideosText']);
-    final description = _runsText(header?['descriptionText']);
+    String title = '';
+    String author = '';
+    String videoCountLabel = '';
+    String description = '';
+
+    if (phvm != null) {
+      title =
+          phvm['title']?['dynamicTextViewModel']?['text']?['content']
+              as String? ??
+          '';
+
+      final metaRows =
+          phvm['metadata']?['contentMetadataViewModel']?['metadataRows']
+              as List<dynamic>?;
+      if (metaRows != null) {
+        for (final row in metaRows) {
+          final parts = row['metadataParts'] as List<dynamic>? ?? const [];
+          for (final p in parts) {
+            final t = p['text']?['content'] as String? ?? '';
+            if (t.contains(RegExp(r'\d')) &&
+                t.toLowerCase().contains('video')) {
+              videoCountLabel = t;
+            } else if (t.toLowerCase().contains('view')) {
+              // keep count label; views are not shown for playlists
+            }
+          }
+        }
+      }
+
+      description = _extractText(phvm['description']);
+    }
+
+    if (header != null) {
+      title = title.isEmpty ? (_simpleText(header['title']) ?? '') : title;
+      author = _runsText(header['ownerText']);
+      videoCountLabel = videoCountLabel.isEmpty
+          ? _runsText(header['numVideosText'])
+          : videoCountLabel;
+      description = description.isEmpty
+          ? _runsText(header['descriptionText'])
+          : description;
+    }
 
     String thumbnailUrl = '';
     final thumbSources =
         header?['thumbnailRenderer']?['playlistVideoThumbnailRenderer']?['thumbnail']?['thumbnails'] ??
         header?['thumbnailRenderer']?['playlistCustomThumbnailRenderer']?['thumbnail']?['thumbnails'] ??
+        phvm?['heroImage']?['contentImage']?['image']?['sources'] ??
         const [];
     if (thumbSources is List && thumbSources.isNotEmpty) {
       thumbnailUrl = (thumbSources.last as Map)['url'] as String? ?? '';
     }
 
+    // ── Videos ────────────────────────────────────────────────────────────
+    // New layout puts videos as lockupViewModel entries directly in the tab's
+    // itemSection; the old layout nests playlistVideoRenderer inside
+    // playlistVideoListRenderer. Walk the whole tab tree to cover both.
     final videos = <PlaylistVideoItem>[];
+    final seen = <String>{};
     final tabs =
         data['contents']?['twoColumnBrowseResultsRenderer']?['tabs']
             as List<dynamic>?;
+
+    String? continuation;
     if (tabs != null) {
-      for (final tab in tabs) {
-        final contents =
-            tab['tabRenderer']?['content']?['sectionListRenderer']?['contents']
-                as List<dynamic>?;
-        if (contents == null) continue;
+      final page = _collectVideos(tabs, seen, videos.length);
+      videos.addAll(page.items);
+      continuation = page.continuationToken;
+    }
 
-        for (final section in contents) {
-          final itemSection =
-              section['itemSectionRenderer']?['contents'] as List<dynamic>?;
-          if (itemSection == null) continue;
-
-          for (final item in itemSection) {
-            final listRenderer =
-                item['playlistVideoListRenderer']?['contents']
-                    as List<dynamic>?;
-            if (listRenderer == null) continue;
-            for (final raw in listRenderer) {
-              final parsed = _parseVideoItem(raw);
-              if (parsed != null) videos.add(parsed);
-            }
-          }
-        }
-      }
+    // Fallback thumbnail from the first video.
+    if (thumbnailUrl.isEmpty && videos.isNotEmpty) {
+      thumbnailUrl = videos.first.thumbnailUrl;
     }
 
     return PlaylistDetail(
@@ -125,7 +210,76 @@ class YoutubeExplodePlaylistRepository implements PlaylistRepository {
       thumbnailUrl: thumbnailUrl,
       description: description,
       videos: videos,
+      continuationToken: continuation,
     );
+  }
+
+  /// Result of a recursive video collection pass.
+  ({List<PlaylistVideoItem> items, String? continuationToken}) _collectVideos(
+    dynamic node,
+    Set<String> seen,
+    int positionOffset,
+  ) {
+    final items = <PlaylistVideoItem>[];
+    String? continuation;
+
+    void walk(dynamic n, int depth) {
+      if (depth > 14) return;
+      if (n is Map<String, dynamic>) {
+        final parsed = _parseVideoItem(n);
+        if (parsed != null && seen.add(parsed.videoId)) {
+          items.add(
+            PlaylistVideoItem(
+              videoId: parsed.videoId,
+              title: parsed.title,
+              author: parsed.author,
+              thumbnailUrl: parsed.thumbnailUrl,
+              durationLabel: parsed.durationLabel,
+              viewCountLabel: parsed.viewCountLabel,
+              uploadDateLabel: parsed.uploadDateLabel,
+              position: positionOffset + items.length,
+              isLive: parsed.isLive,
+            ),
+          );
+        }
+
+        // Old-style continuation renderer.
+        var token =
+            n['continuationItemRenderer']?['continuationEndpoint']?['continuationCommand']?['token']
+                as String?;
+
+        // New-style continuation renderer (playlist pages 2024+).
+        token ??=
+            n['continuationItemViewModel']?['continuationCommand']?['innertubeCommand']?['continuationCommand']?['token']
+                as String?;
+
+        if (token != null && token.isNotEmpty && continuation == null) {
+          continuation = token;
+        }
+
+        n.forEach((_, child) => walk(child, depth + 1));
+      } else if (n is List) {
+        for (final e in n) {
+          walk(e, depth);
+        }
+      }
+    }
+
+    walk(node, 0);
+    return (items: items, continuationToken: continuation);
+  }
+
+  /// Extracts plain text from the various description node shapes.
+  String _extractText(dynamic node) {
+    if (node == null) return '';
+    if (node is String) return node;
+    final simple = _simpleText(node);
+    if (simple != null && simple.isNotEmpty) return simple;
+    // descriptionPreviewViewModel style
+    final preview =
+        node['descriptionPreviewViewModel']?['description']?['content']
+            as String?;
+    return preview ?? '';
   }
 
   PlaylistVideoItem? _parseVideoItem(dynamic raw) {

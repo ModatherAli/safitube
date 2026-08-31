@@ -46,6 +46,7 @@ class PlaylistDetail extends Equatable {
     this.thumbnailUrl = '',
     this.description = '',
     this.videos = const [],
+    this.continuationToken,
   });
 
   final String playlistId;
@@ -56,6 +57,11 @@ class PlaylistDetail extends Equatable {
   final String description;
   final List<PlaylistVideoItem> videos;
 
+  /// Token of the next page of videos (null = no more pages).
+  final String? continuationToken;
+
+  bool get hasMore => continuationToken != null;
+
   @override
   List<Object?> get props => [
     playlistId,
@@ -65,5 +71,6 @@ class PlaylistDetail extends Equatable {
     thumbnailUrl,
     description,
     videos,
+    continuationToken,
   ];
 }

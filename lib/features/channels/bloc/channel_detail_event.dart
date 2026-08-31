@@ -1,5 +1,8 @@
 import 'package:equatable/equatable.dart';
 
+import '../data/models/channel_detail.dart';
+import 'channel_detail_state.dart';
+
 sealed class ChannelDetailEvent extends Equatable {
   const ChannelDetailEvent();
   @override
@@ -13,8 +16,22 @@ class ChannelDetailRequested extends ChannelDetailEvent {
   List<Object?> get props => [channelId];
 }
 
-class ChannelUploadsNextPageRequested extends ChannelDetailEvent {
-  const ChannelUploadsNextPageRequested();
+/// Load-more for one of the channel's content tabs (infinite scroll).
+class ChannelTabNextPageRequested extends ChannelDetailEvent {
+  const ChannelTabNextPageRequested(this.tab);
+  final ChannelTab tab;
+  @override
+  List<Object?> get props => [tab];
+}
+
+/// Change the sort order of one tab (server-side via YouTube's chips when
+/// available, client-side fallback otherwise).
+class ChannelTabSortChanged extends ChannelDetailEvent {
+  const ChannelTabSortChanged(this.tab, this.sort);
+  final ChannelTab tab;
+  final ChannelSortOption sort;
+  @override
+  List<Object?> get props => [tab, sort];
 }
 
 class ChannelDetailRefreshRequested extends ChannelDetailEvent {

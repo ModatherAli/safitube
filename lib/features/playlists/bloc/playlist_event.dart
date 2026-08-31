@@ -19,3 +19,8 @@ class PlaylistRetryRequested extends PlaylistEvent {
   @override
   List<Object?> get props => [playlistId];
 }
+
+/// Load-more for the playlist's video list (infinite scroll).
+class PlaylistNextPageRequested extends PlaylistEvent {
+  const PlaylistNextPageRequested();
+}
