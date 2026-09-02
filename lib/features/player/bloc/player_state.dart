@@ -25,17 +25,19 @@ class PlayerState extends Equatable {
     PlayerStatus? status,
     String? videoId,
     VideoDetail? detail,
+    bool clearDetail = false,
     String? streamUrl,
     List<Video>? related,
     String? errorMessage,
+    bool clearError = false,
   }) {
     return PlayerState(
       status: status ?? this.status,
       videoId: videoId ?? this.videoId,
-      detail: detail ?? this.detail,
+      detail: clearDetail ? null : (detail ?? this.detail),
       streamUrl: streamUrl ?? this.streamUrl,
       related: related ?? this.related,
-      errorMessage: errorMessage,
+      errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
     );
   }
 

@@ -1,4 +1,4 @@
-import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -42,7 +42,9 @@ class GeneralScreen extends StatelessWidget {
 
   Future<void> _clearCache(BuildContext context) async {
     try {
-      await CachedNetworkImage.evictFromCache('');
+      // evictFromCache only evicts a single URL; emptyCache() clears the
+      // whole image cache.
+      await DefaultCacheManager().emptyCache();
     } catch (_) {}
 
     if (context.mounted) {

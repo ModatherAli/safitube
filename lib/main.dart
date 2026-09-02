@@ -10,7 +10,10 @@ import 'features/channels/bloc/saved_channels_event.dart';
 import 'features/channels/data/saved_channels_repository.dart';
 import 'features/downloads/bloc/downloads_bloc.dart';
 import 'features/downloads/bloc/downloads_event.dart';
+import 'features/downloads/data/download_background.dart';
+import 'features/downloads/data/download_service.dart';
 import 'features/downloads/data/download_store.dart';
+import 'features/downloads/data/stream_url_resolver.dart';
 import 'features/home/data/search_history_store.dart';
 import 'features/player/data/player_settings_store.dart';
 
@@ -22,6 +25,7 @@ Future<void> main() async {
   await Hive.openBox(ThemeCubit.boxName);
   await Hive.openBox(PlayerSettingsStore.boxName);
   await Hive.openBox<Map>(DownloadStore.boxName);
+  await DownloadBackground.ensureInitialized();
 
   runApp(const MyApp());
 }
@@ -38,7 +42,11 @@ class MyApp extends StatelessWidget {
               SavedChannelsBloc(repository: HiveSavedChannelsRepository())
                 ..add(const SavedChannelsLoadRequested()),
         ),
-        BlocProvider(create: (context) => DownloadsBloc()..add(const DownloadsLoadRequested())),
+        BlocProvider(
+          create: (context) => DownloadsBloc(
+            service: DownloadService(urlResolver: YoutubeExplodeStreamResolver()),
+          )..add(const DownloadsLoadRequested()),
+        ),
         BlocProvider(create: (context) => ThemeCubit()),
       ],
       child: BlocBuilder<ThemeCubit, ThemeMode>(

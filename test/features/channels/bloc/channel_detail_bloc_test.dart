@@ -22,6 +22,9 @@ class _FakeChannelRepository implements ChannelRepository {
   final fetchedPlaylistTokens = <String>[];
 
   @override
+  void dispose() {}
+
+  @override
   Future<ChannelDetail> getChannel(String channelId) async => ChannelDetail(
     channelId: channelId,
     title: 'Test',

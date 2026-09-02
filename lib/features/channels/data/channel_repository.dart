@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
@@ -21,6 +22,9 @@ abstract class ChannelRepository {
 
   /// Next page of the playlists tab via its continuation token.
   Future<ChannelPlaylistPage> fetchPlaylistPage({required String token});
+
+  /// Releases the underlying HTTP client.
+  void dispose();
 }
 
 class ChannelFailure implements Exception {
@@ -43,6 +47,19 @@ class YoutubeExplodeChannelRepository implements ChannelRepository {
         'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
     'Accept-Language': 'en-US,en;q=0.9',
   };
+
+  static String _friendlyMessage(Object e) {
+    if (e is TimeoutException) {
+      return 'The request timed out. Check your connection and try again.';
+    }
+    return e.toString();
+  }
+
+  /// Releases the underlying HTTP client.
+  @override
+  void dispose() {
+    _http.close();
+  }
 
   Map<String, dynamic>? _extractInitialData(String html) {
     final match =
@@ -67,10 +84,12 @@ class YoutubeExplodeChannelRepository implements ChannelRepository {
   @override
   Future<ChannelDetail> getChannel(String channelId) async {
     try {
-      final res = await _http.get(
-        Uri.parse('https://www.youtube.com/channel/$channelId?hl=en'),
-        headers: _headers,
-      );
+      final res = await _http
+          .get(
+            Uri.parse('https://www.youtube.com/channel/$channelId?hl=en'),
+            headers: _headers,
+          )
+          .timeout(const Duration(seconds: 20));
 
       final data = _extractInitialData(res.body);
       if (data != null) {
@@ -217,7 +236,9 @@ class YoutubeExplodeChannelRepository implements ChannelRepository {
       return _parseVideoGrid(contents, 'videos');
     } catch (e) {
       debugPrint('[ChannelRepository.fetchVideoPage] Failed: $e');
-      return const ChannelVideoPage();
+      // Propagate so the bloc keeps the continuation token and the user can
+      // retry instead of the page silently ending.
+      throw ChannelFailure(_friendlyMessage(e));
     }
   }
 
@@ -230,7 +251,7 @@ class YoutubeExplodeChannelRepository implements ChannelRepository {
       return _parsePlaylistGrid(contents);
     } catch (e) {
       debugPrint('[ChannelRepository.fetchPlaylistPage] Failed: $e');
-      return const ChannelPlaylistPage();
+      throw ChannelFailure(_friendlyMessage(e));
     }
   }
 
@@ -239,10 +260,12 @@ class YoutubeExplodeChannelRepository implements ChannelRepository {
     String tabName,
   ) async {
     try {
-      final res = await _http.get(
-        Uri.parse('https://www.youtube.com/channel/$channelId/$tabName?hl=en'),
-        headers: _headers,
-      );
+      final res = await _http
+          .get(
+            Uri.parse('https://www.youtube.com/channel/$channelId/$tabName?hl=en'),
+            headers: _headers,
+          )
+          .timeout(const Duration(seconds: 20));
 
       final data = _extractInitialData(res.body);
       if (data == null) return const ChannelVideoPage();
@@ -255,7 +278,7 @@ class YoutubeExplodeChannelRepository implements ChannelRepository {
       debugPrint(
         '[ChannelRepository._fetchVideoList] Failed for $channelId/$tabName: $e',
       );
-      return const ChannelVideoPage();
+      throw ChannelFailure(_friendlyMessage(e));
     }
   }
 
@@ -296,22 +319,24 @@ class YoutubeExplodeChannelRepository implements ChannelRepository {
   /// POSTs to the Innertube browse endpoint with a continuation (or sort-chip)
   /// token — same pattern as the search pagination implementation.
   Future<Map<String, dynamic>> _browseWithContinuation(String token) async {
-    final res = await _http.post(
-      Uri.parse(
-        'https://www.youtube.com/youtubei/v1/browse?key=AIzaSyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8&continuation=${Uri.encodeComponent(token)}',
-      ),
-      headers: {..._headers, 'Content-Type': 'application/json'},
+    final res = await _http
+        .post(
+          Uri.parse(
+            'https://www.youtube.com/youtubei/v1/browse?key=AIzaSyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8&continuation=${Uri.encodeComponent(token)}',
+          ),
+          headers: {..._headers, 'Content-Type': 'application/json'},
       body: jsonEncode({
         'context': {
           'client': {
             'clientName': 'WEB',
-            'clientVersion': '2.20240101.00.00',
+            'clientVersion': '2.20250620.01.00',
             'hl': 'en',
             'gl': 'US',
           },
         },
       }),
-    );
+        )
+        .timeout(const Duration(seconds: 20));
     return jsonDecode(res.body) as Map<String, dynamic>;
   }
 

@@ -1,4 +1,5 @@
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../data/models/search_item.dart';
 
@@ -80,7 +81,7 @@ class VideoTile extends StatelessWidget {
                               vertical: 2.5,
                             ),
                             decoration: BoxDecoration(
-                              color: const Color(0xFFFF3B30),
+                              color: scheme.error,
                               borderRadius: BorderRadius.circular(6),
                             ),
                             child: Row(
@@ -199,6 +200,28 @@ class _ResilientThumbnail extends StatefulWidget {
 class _ResilientThumbnailState extends State<_ResilientThumbnail> {
   int _currentIndex = 0;
 
+  /// URL that already triggered an advance, so parent rebuilds (which
+  /// re-invoke the errorWidget builder for the same failure) don't skip
+  /// valid candidates.
+  String? _failedUrl;
+
+  @override
+  void didUpdateWidget(_ResilientThumbnail oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!listEquals(oldWidget.candidates, widget.candidates)) {
+      _currentIndex = 0;
+      _failedUrl = null;
+    }
+  }
+
+  void _onError(String url) {
+    if (_failedUrl == url) return;
+    _failedUrl = url;
+    if (mounted) {
+      setState(() => _currentIndex++);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_currentIndex >= widget.candidates.length) {
@@ -219,11 +242,7 @@ class _ResilientThumbnailState extends State<_ResilientThumbnail> {
       fit: BoxFit.cover,
       placeholder: (context, url) => Container(color: widget.surfaceContainer),
       errorWidget: (context, url, error) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) {
-            setState(() => _currentIndex++);
-          }
-        });
+        WidgetsBinding.instance.addPostFrameCallback((_) => _onError(url));
         return Container(color: widget.surfaceContainer);
       },
     );

@@ -31,6 +31,7 @@ class ChannelDetailBloc extends Bloc<ChannelDetailEvent, ChannelDetailState> {
     try {
       // 1. Fetch channel detail first (also parses the available tab strip)
       final detail = await repository.getChannel(event.channelId);
+      if (isClosed) return;
 
       // 2. Fetch the first page of every content tab concurrently
       final videosFuture = repository.getVideos(event.channelId);
@@ -42,6 +43,7 @@ class ChannelDetailBloc extends Bloc<ChannelDetailEvent, ChannelDetailState> {
       final shorts = await shortsFuture;
       final streams = await streamsFuture;
       final playlists = await playlistsFuture;
+      if (isClosed) return;
 
       emit(
         state.copyWith(
@@ -113,6 +115,7 @@ class ChannelDetailBloc extends Bloc<ChannelDetailEvent, ChannelDetailState> {
     emit(state.withTabData(tab, data.copyWith(isLoadingMore: true)));
     try {
       final page = await repository.fetchVideoPage(token: token);
+      if (isClosed) return;
       final merged = _mergeVideos(data.items, page.items);
       final sorted = data.selectedSort == null || data.sortChips.isNotEmpty
           ? merged
@@ -143,6 +146,7 @@ class ChannelDetailBloc extends Bloc<ChannelDetailEvent, ChannelDetailState> {
     emit(state.copyWith(playlists: data.copyWith(isLoadingMore: true)));
     try {
       final page = await repository.fetchPlaylistPage(token: token);
+      if (isClosed) return;
       final merged = _mergePlaylists(data.items, page.items);
       emit(
         state.copyWith(
@@ -305,5 +309,11 @@ class ChannelDetailBloc extends Bloc<ChannelDetailEvent, ChannelDetailState> {
     Emitter<ChannelDetailState> emit,
   ) async {
     add(ChannelDetailRequested(event.channelId));
+  }
+
+  @override
+  Future<void> close() {
+    repository.dispose();
+    return super.close();
   }
 }

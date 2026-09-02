@@ -45,9 +45,15 @@ class SavedChannelsBloc extends Bloc<SavedChannelsEvent, SavedChannelsState> {
 
     try {
       await _repository.save(event.channel);
-      final channels = [...state.channels, event.channel]
-        ..sort((a, b) => b.savedAt.compareTo(a.savedAt));
-      emit(state.copyWith(channels: channels));
+      // Recompute from the repository instead of the current state: two
+      // concurrent saves of different channels must both survive.
+      final channels = await _repository.loadAll();
+      emit(
+        state.copyWith(
+          status: SavedChannelsStatus.success,
+          channels: channels,
+        ),
+      );
     } catch (e) {
       debugPrint(
         '[SavedChannelsBloc] Save failed for ${event.channel.channelId}: $e',
@@ -69,11 +75,11 @@ class SavedChannelsBloc extends Bloc<SavedChannelsEvent, SavedChannelsState> {
 
     try {
       await _repository.remove(event.channelId);
+      final channels = await _repository.loadAll();
       emit(
         state.copyWith(
-          channels: state.channels
-              .where((c) => c.channelId != event.channelId)
-              .toList(),
+          status: SavedChannelsStatus.success,
+          channels: channels,
         ),
       );
     } catch (e) {

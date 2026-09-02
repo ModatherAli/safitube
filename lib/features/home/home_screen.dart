@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'data/search_history_store.dart';
 import 'search_result_screen.dart';
@@ -25,7 +26,7 @@ class _HomeScreenState extends State<HomeScreen>
   @override
   void initState() {
     super.initState();
-    _loadHistory();
+    _history = SearchHistoryStore.read();
     _focusNode.addListener(_onFocusChange);
   }
 
@@ -39,10 +40,13 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   void _onFocusChange() {
-    setState(() {});
+    if (mounted) setState(() {});
   }
 
-  void _loadHistory() => setState(() => _history = SearchHistoryStore.read());
+  void _reloadHistory() {
+    if (!mounted) return;
+    setState(() => _history = SearchHistoryStore.read());
+  }
 
   Future<void> _submit([String? value]) async {
     final query = (value ?? _controller.text).trim();
@@ -58,22 +62,22 @@ class _HomeScreenState extends State<HomeScreen>
     _focusNode.unfocus();
     await SearchHistoryStore.add(query);
     if (!mounted) return;
-    _loadHistory();
+    _reloadHistory();
     await Navigator.of(context).push(SearchResultScreen.route(query));
     if (!mounted) return;
-    _loadHistory();
+    _reloadHistory();
   }
 
   Future<void> _removeQuery(String query) async {
     await SearchHistoryStore.remove(query);
     if (!mounted) return;
-    _loadHistory();
+    _reloadHistory();
   }
 
   Future<void> _clearHistory() async {
     await SearchHistoryStore.clear();
     if (!mounted) return;
-    _loadHistory();
+    _reloadHistory();
   }
 
   Widget _stagger(Widget child, Interval interval) {
@@ -181,7 +185,11 @@ class _HomeScreenState extends State<HomeScreen>
                       child: isFocused
                           ? Padding(
                               padding: const EdgeInsets.only(top: 12),
-                              child: _buildSuggestionsCard(scheme, text),
+                              child: ValueListenableBuilder<TextEditingValue>(
+                                valueListenable: _controller,
+                                builder: (context, value, _) =>
+                                    _buildSuggestionsCard(scheme, text),
+                              ),
                             )
                           : const SizedBox.shrink(),
                     ),
@@ -212,7 +220,6 @@ class _HomeScreenState extends State<HomeScreen>
         focusNode: _focusNode,
         textInputAction: TextInputAction.search,
         onSubmitted: (_) => _submit(),
-        onChanged: (_) => setState(() {}),
         decoration: InputDecoration(
           hintText: 'Search videos, channels, topics...',
           prefixIcon: Padding(
@@ -228,7 +235,6 @@ class _HomeScreenState extends State<HomeScreen>
                 icon: const Icon(Icons.close_rounded, size: 20),
                 onPressed: () {
                   _controller.clear();
-                  setState(() {});
                 },
               );
             },
@@ -298,12 +304,15 @@ class _HomeScreenState extends State<HomeScreen>
                     ),
                   ),
                   InkWell(
-                    onTap: _clearHistory,
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      _clearHistory();
+                    },
                     borderRadius: BorderRadius.circular(8),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 4,
+                        horizontal: 10,
+                        vertical: 8,
                       ),
                       child: Text(
                         'Clear all',

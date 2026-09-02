@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../core/widgets/shimmer_loading.dart';
@@ -28,8 +29,9 @@ class SearchResultScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return BlocProvider(
-      create: (context) =>
-          SearchBloc(repository: YoutubeExplodeRepository())..add(SearchRequested(query)),
+      create: (context) => SearchBloc(
+        repository: YoutubeExplodeRepository(),
+      )..add(SearchRequested(query)),
       child: SearchResultView(initialQuery: query),
     );
   }
@@ -86,7 +88,17 @@ class _SearchResultViewState extends State<SearchResultView> {
     });
     SearchHistoryStore.add(trimmed);
     _focusNode.unfocus();
+    // Reset the list so the new query starts from the top.
+    if (_scrollController.hasClients) {
+      _scrollController.jumpTo(0);
+    }
     context.read<SearchBloc>().add(SearchRequested(trimmed));
+  }
+
+  Future<void> _onRefresh() async {
+    final query = _currentQuery.trim();
+    if (query.isEmpty) return;
+    context.read<SearchBloc>().add(SearchRequested(query));
   }
 
   @override
@@ -102,6 +114,11 @@ class _SearchResultViewState extends State<SearchResultView> {
           switch (state.status) {
             case SearchStatus.initial:
             case SearchStatus.loading:
+              // An empty query never fires a search: show the landing hint
+              // with the field focused instead of an endless skeleton.
+              if (_currentQuery.trim().isEmpty) {
+                return _SearchLanding(focusNode: _focusNode);
+              }
               return _buildSkeletonLoader();
             case SearchStatus.failure:
               return _ErrorView(
@@ -129,7 +146,6 @@ class _SearchResultViewState extends State<SearchResultView> {
       leading: IconButton(
         icon: Icon(Icons.arrow_back_rounded, color: scheme.onSurface),
         onPressed: () => Navigator.of(context).pop(),
-        splashRadius: 20,
       ),
       title: Padding(
         padding: const EdgeInsets.only(right: 16),
@@ -178,7 +194,10 @@ class _SearchResultViewState extends State<SearchResultView> {
           videoCount: videoCount,
           channelCount: channelCount,
           playlistCount: playlistCount,
-          onFilterChanged: (f) => setState(() => _selectedFilter = f),
+          onFilterChanged: (f) {
+            HapticFeedback.selectionClick();
+            setState(() => _selectedFilter = f);
+          },
         ),
         const Divider(height: 1),
 
@@ -186,48 +205,64 @@ class _SearchResultViewState extends State<SearchResultView> {
         Expanded(
           child: filteredItems.isEmpty
               ? _EmptyFilterView(filterName: _selectedFilter.name)
-              : ListView.separated(
-                  controller: _scrollController,
-                  padding: const EdgeInsets.only(bottom: 20),
-                  itemCount: filteredItems.length + (state.isLoadingMore || state.hasMore ? 1 : 0),
-                  separatorBuilder: (context, index) =>
-                      const Divider(height: 1, indent: 16, endIndent: 16),
-                  itemBuilder: (context, index) {
-                    if (index >= filteredItems.length) {
-                      // Footer: spinner while loading more, subtle hint otherwise
-                      return Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 20),
-                        child: Center(
-                          child: state.isLoadingMore
-                              ? const SizedBox(
-                                  width: 26,
-                                  height: 26,
-                                  child: CircularProgressIndicator(strokeWidth: 2.5),
-                                )
-                              : const SizedBox(height: 26),
+              : RefreshIndicator.adaptive(
+                  onRefresh: _onRefresh,
+                  child: ListView.separated(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    controller: _scrollController,
+                    padding: const EdgeInsets.only(bottom: 20),
+                    itemCount:
+                        filteredItems.length +
+                        (state.isLoadingMore || state.hasMore ? 1 : 0),
+                    separatorBuilder: (context, index) =>
+                        const Divider(height: 1, indent: 16, endIndent: 16),
+                    itemBuilder: (context, index) {
+                      if (index >= filteredItems.length) {
+                        // Footer: spinner while loading more, retry hint on
+                        // a failed page.
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 20),
+                          child: Center(
+                            child: state.isLoadingMore
+                                ? const SizedBox(
+                                    width: 26,
+                                    height: 26,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2.5,
+                                    ),
+                                  )
+                                : state.errorMessage != null
+                                    ? TextButton.icon(
+                                        onPressed: _onRefresh,
+                                        icon: const Icon(Icons.refresh_rounded,
+                                            size: 16),
+                                        label: const Text('Retry'),
+                                      )
+                                    : const SizedBox(height: 26),
+                          ),
+                        );
+                      }
+                      final item = filteredItems[index];
+                      return switch (item) {
+                        VideoSearchItem() => VideoTile(
+                          item: item,
+                          onTap: () => Navigator.of(
+                            context,
+                          ).push(PlayerScreen.route(item.videoId, title: item.title)),
                         ),
-                      );
-                    }
-                    final item = filteredItems[index];
-                    return switch (item) {
-                      VideoSearchItem() => VideoTile(
-                        item: item,
-                        onTap: () => Navigator.of(
-                          context,
-                        ).push(PlayerScreen.route(item.videoId, title: item.title)),
-                      ),
-                      ChannelSearchItem() => ChannelTile(
-                        item: item,
-                        onTap: () =>
-                            Navigator.of(context).push(ChannelDetailScreen.route(item.channelId)),
-                      ),
-                      PlaylistSearchItem() => PlaylistTile(
-                        item: item,
-                        onTap: () =>
-                            Navigator.of(context).push(PlaylistScreen.route(item.playlistId)),
-                      ),
-                    };
-                  },
+                        ChannelSearchItem() => ChannelTile(
+                          item: item,
+                          onTap: () =>
+                              Navigator.of(context).push(ChannelDetailScreen.route(item.channelId)),
+                        ),
+                        PlaylistSearchItem() => PlaylistTile(
+                          item: item,
+                          onTap: () =>
+                              Navigator.of(context).push(PlaylistScreen.route(item.playlistId)),
+                        ),
+                      };
+                    },
+                  ),
                 ),
         ),
       ],
@@ -255,72 +290,70 @@ class _SearchTextField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<TextEditingValue>(
-      valueListenable: controller,
-      builder: (context, value, child) {
-        return AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          height: 44,
-          decoration: BoxDecoration(
-            color: focusNode.hasFocus ? scheme.surface : scheme.surfaceContainerHighest,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: focusNode.hasFocus
-                  ? scheme.primary.withValues(alpha: 0.7)
-                  : scheme.outlineVariant,
-              width: focusNode.hasFocus ? 1.5 : 1.0,
-            ),
-            boxShadow: focusNode.hasFocus
-                ? [
-                    BoxShadow(
-                      color: scheme.primary.withValues(alpha: 0.08),
-                      blurRadius: 8,
-                      offset: const Offset(0, 2),
-                    ),
-                  ]
-                : null,
-          ),
-          child: Focus(
-            onFocusChange: (hasFocus) {
-              // Rebuild AnimatedContainer on focus change.
-              (context as Element).markNeedsBuild();
-            },
-            child: TextField(
-              controller: controller,
-              focusNode: focusNode,
-              textInputAction: TextInputAction.search,
-              onSubmitted: onSubmitted,
-              cursorColor: scheme.primary,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                fontWeight: FontWeight.w500,
-                fontSize: 15,
-              ),
-              decoration: InputDecoration(
-                hintText: 'Search YouTube…',
-                hintStyle: theme.textTheme.bodyMedium?.copyWith(
-                  color: scheme.onSurfaceVariant.withValues(alpha: 0.6),
-                  fontSize: 15,
+    return ListenableBuilder(
+      listenable: focusNode,
+      builder: (context, _) {
+        return ValueListenableBuilder<TextEditingValue>(
+          valueListenable: controller,
+          builder: (context, value, child) {
+            return AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              height: 44,
+              decoration: BoxDecoration(
+                color: focusNode.hasFocus ? scheme.surface : scheme.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: focusNode.hasFocus
+                      ? scheme.primary.withValues(alpha: 0.7)
+                      : scheme.outlineVariant,
+                  width: focusNode.hasFocus ? 1.5 : 1.0,
                 ),
-                contentPadding: const EdgeInsets.symmetric(horizontal: 0, vertical: 10),
-                border: InputBorder.none,
-                enabledBorder: InputBorder.none,
-                focusedBorder: InputBorder.none,
-                filled: false,
-                prefixIcon: Icon(
-                  Icons.search_rounded,
-                  size: 20,
-                  color: focusNode.hasFocus ? scheme.primary : scheme.onSurfaceVariant,
-                ),
-                suffixIcon: value.text.isNotEmpty
-                    ? IconButton(
-                        icon: Icon(Icons.close_rounded, size: 18, color: scheme.onSurfaceVariant),
-                        splashRadius: 16,
-                        onPressed: () => controller.clear(),
-                      )
+                boxShadow: focusNode.hasFocus
+                    ? [
+                        BoxShadow(
+                          color: scheme.primary.withValues(alpha: 0.08),
+                          blurRadius: 8,
+                          offset: const Offset(0, 2),
+                        ),
+                      ]
                     : null,
               ),
-            ),
-          ),
+              child: TextField(
+                controller: controller,
+                focusNode: focusNode,
+                textInputAction: TextInputAction.search,
+                onSubmitted: onSubmitted,
+                cursorColor: scheme.primary,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  fontWeight: FontWeight.w500,
+                  fontSize: 15,
+                ),
+                decoration: InputDecoration(
+                  hintText: 'Search YouTube…',
+                  hintStyle: theme.textTheme.bodyMedium?.copyWith(
+                    color: scheme.onSurfaceVariant.withValues(alpha: 0.6),
+                    fontSize: 15,
+                  ),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 0, vertical: 10),
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  filled: false,
+                  prefixIcon: Icon(
+                    Icons.search_rounded,
+                    size: 20,
+                    color: focusNode.hasFocus ? scheme.primary : scheme.onSurfaceVariant,
+                  ),
+                  suffixIcon: value.text.isNotEmpty
+                      ? IconButton(
+                          icon: Icon(Icons.close_rounded, size: 18, color: scheme.onSurfaceVariant),
+                          onPressed: () => controller.clear(),
+                        )
+                      : null,
+                ),
+              ),
+            );
+          },
         );
       },
     );
@@ -420,28 +453,84 @@ class _Chip extends StatelessWidget {
       alignment: Alignment.center,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 180),
-        child: GestureDetector(
-          onTap: onTap,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-            decoration: BoxDecoration(
-              color: isSelected ? scheme.primary : Colors.transparent,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(
-                color: isSelected ? scheme.primary : scheme.outlineVariant,
-                width: 1.2,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(20),
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 36),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              decoration: BoxDecoration(
+                color: isSelected ? scheme.primary : Colors.transparent,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: isSelected ? scheme.primary : scheme.outlineVariant,
+                  width: 1.2,
+                ),
               ),
-            ),
-            child: Text(
-              '$label  $count',
-              style: TextStyle(
-                fontSize: 12.5,
-                fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                color: isSelected ? scheme.onPrimary : scheme.onSurfaceVariant,
-                letterSpacing: 0.1,
+              child: Text(
+                '$label  $count',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                  color: isSelected ? scheme.onPrimary : scheme.onSurfaceVariant,
+                  letterSpacing: 0.1,
+                ),
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Landing state for a search screen opened without a query
+// ─────────────────────────────────────────────────────────────────────────────
+class _SearchLanding extends StatelessWidget {
+  const _SearchLanding({required this.focusNode});
+  final FocusNode focusNode;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              width: 80,
+              height: 80,
+              decoration: BoxDecoration(
+                color: scheme.surfaceContainerHighest,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(Icons.travel_explore_rounded, size: 38, color: scheme.primary),
+            ),
+            const SizedBox(height: 20),
+            Text(
+              'Search YouTube',
+              style: text.titleMedium?.copyWith(fontWeight: FontWeight.w700, fontSize: 18),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Find videos, channels and playlists.\nTap the search bar above to start.',
+              style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13, height: 1.4),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 24),
+            OutlinedButton.icon(
+              onPressed: () => focusNode.requestFocus(),
+              icon: const Icon(Icons.keyboard_alt_outlined, size: 18),
+              label: const Text('Type a search'),
+            ),
+          ],
         ),
       ),
     );

@@ -2,6 +2,9 @@ import 'package:equatable/equatable.dart';
 
 sealed class SearchItem extends Equatable {
   const SearchItem();
+
+  /// Stable identity used to de-duplicate items across pages.
+  String get key;
 }
 
 class VideoSearchItem extends SearchItem {
@@ -26,6 +29,9 @@ class VideoSearchItem extends SearchItem {
   final String thumbnailUrl;
   final String? uploadDateLabel;
   final bool isLive;
+
+  @override
+  String get key => videoId;
 
   @override
   List<Object?> get props => [
@@ -57,6 +63,9 @@ class ChannelSearchItem extends SearchItem {
   final String thumbnailUrl;
 
   @override
+  String get key => channelId;
+
+  @override
   List<Object?> get props => [
     channelId,
     name,
@@ -80,6 +89,9 @@ class PlaylistSearchItem extends SearchItem {
   final String author;
   final String videoCountLabel;
   final String thumbnailUrl;
+
+  @override
+  String get key => playlistId;
 
   @override
   List<Object?> get props => [

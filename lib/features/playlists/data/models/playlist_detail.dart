@@ -62,6 +62,19 @@ class PlaylistDetail extends Equatable {
 
   bool get hasMore => continuationToken != null;
 
+  PlaylistDetail copyWith({String? continuationToken}) {
+    return PlaylistDetail(
+      playlistId: playlistId,
+      title: title,
+      author: author,
+      videoCountLabel: videoCountLabel,
+      thumbnailUrl: thumbnailUrl,
+      description: description,
+      videos: videos,
+      continuationToken: continuationToken,
+    );
+  }
+
   @override
   List<Object?> get props => [
     playlistId,

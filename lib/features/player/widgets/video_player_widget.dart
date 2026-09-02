@@ -7,12 +7,16 @@ import 'package:flutter/services.dart';
 import 'package:video_player/video_player.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
-import '../../../core/theme/app_theme.dart';
 import '../data/models/video_detail.dart';
 import '../data/player_settings_store.dart';
 
 class VideoPlayerWidget extends StatefulWidget {
-  const VideoPlayerWidget({super.key, this.streamUrl = '', this.filePath, this.formats = const []});
+  const VideoPlayerWidget({
+    super.key,
+    this.streamUrl = '',
+    this.filePath,
+    this.formats = const [],
+  });
 
   /// Network stream URL (ignored when [filePath] is set).
   final String streamUrl;
@@ -24,10 +28,12 @@ class VideoPlayerWidget extends StatefulWidget {
   final List<DownloadFormat> formats;
 
   @override
-  State<VideoPlayerWidget> createState() => _VideoPlayerWidgetState();
+  VideoPlayerWidgetState createState() => VideoPlayerWidgetState();
 }
 
-class _VideoPlayerWidgetState extends State<VideoPlayerWidget> {
+/// Public so parents holding [VideoPlayerWidget.playerKey] can call
+/// [pause] when the widget is covered by another route.
+class VideoPlayerWidgetState extends State<VideoPlayerWidget> {
   VideoPlayerController? _videoController;
   ChewieController? _chewieController;
   String? _error;
@@ -42,6 +48,13 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget> {
   Timer? _seekTimer;
 
   bool _ended = false;
+  bool _wasFullScreen = false;
+
+  /// Monotonic counter invalidating in-flight initializations: a stale
+  /// `_initialize` completion never touches the current controllers.
+  int _initGeneration = 0;
+
+  bool _playing = false;
 
   @override
   void initState() {
@@ -59,7 +72,7 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget> {
         oldWidget.streamUrl != widget.streamUrl;
     final fileChanged = widget.filePath != null && widget.filePath != oldWidget.filePath;
     if (urlChanged || fileChanged) {
-      _dispose();
+      _dispose(keepWakelock: false);
       _currentUrl = widget.streamUrl;
       _qualityLabel = 'Auto';
       _initialize();
@@ -67,15 +80,21 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget> {
   }
 
   Future<void> _initialize() async {
+    final generation = ++_initGeneration;
     setState(() {
       _error = null;
       _ended = false;
     });
+    final theme = Theme.of(context);
     try {
       final videoController = widget.filePath != null && widget.filePath!.isNotEmpty
           ? VideoPlayerController.file(File(widget.filePath!))
           : VideoPlayerController.networkUrl(Uri.parse(_currentUrl));
       await videoController.initialize();
+      if (generation != _initGeneration || !mounted) {
+        await videoController.dispose();
+        return;
+      }
       videoController.addListener(_onVideoUpdate);
 
       final chewie = ChewieController(
@@ -89,8 +108,8 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget> {
         playbackSpeeds: PlayerSettingsStore.kPlaybackSpeeds,
         additionalOptions: widget.formats.isEmpty ? null : _qualityOptions,
         materialProgressColors: ChewieProgressColors(
-          playedColor: AppTheme.primary,
-          handleColor: AppTheme.primary,
+          playedColor: theme.colorScheme.primary,
+          handleColor: theme.colorScheme.primary,
           bufferedColor: Colors.white30,
           backgroundColor: Colors.white12,
         ),
@@ -123,9 +142,11 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget> {
         ),
       );
       chewie.addListener(_onChewieChange);
-      if (!mounted) {
-        videoController.dispose();
-        chewie.dispose();
+      if (generation != _initGeneration || !mounted) {
+        chewie
+          ..removeListener(_onChewieChange)
+          ..dispose();
+        await videoController.dispose();
         return;
       }
       setState(() {
@@ -136,16 +157,15 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget> {
       // Restore the persisted playback speed.
       final speed = PlayerSettingsStore.nearestSupported(PlayerSettingsStore.playbackSpeed());
       await videoController.setPlaybackSpeed(speed);
-
-      WakelockPlus.enable();
     } catch (e) {
       debugPrint('[VideoPlayerWidget] Failed to initialize: $e');
-      if (!mounted) return;
+      if (!mounted || generation != _initGeneration) return;
       setState(() => _error = e.toString());
     }
   }
 
-  /// Listens for the video reaching its end (used for the replay overlay).
+  /// Listens for the video reaching its end (used for the replay overlay) and
+  /// keeps the wakelock in sync with actual playback.
   void _onVideoUpdate() {
     final v = _videoController?.value;
     if (v == null) return;
@@ -153,13 +173,25 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget> {
     if (ended != _ended && mounted) {
       setState(() => _ended = ended);
     }
+    if (v.isPlaying != _playing) {
+      _playing = v.isPlaying;
+      // Keep the screen awake only while the video is actually playing.
+      if (_playing) {
+        WakelockPlus.enable();
+      } else {
+        WakelockPlus.disable();
+      }
+    }
   }
 
   /// Applies an immersive UI mode while Chewie is fullscreen.
   void _onChewieChange() {
     final chewie = _chewieController;
     if (chewie == null) return;
-    if (chewie.isFullScreen) {
+    final fullScreen = chewie.isFullScreen;
+    if (fullScreen == _wasFullScreen) return;
+    _wasFullScreen = fullScreen;
+    if (fullScreen) {
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     } else {
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
@@ -167,6 +199,7 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget> {
   }
 
   void _dispose({bool keepWakelock = false}) {
+    _initGeneration++; // invalidate any in-flight _initialize
     _chewieController?.removeListener(_onChewieChange);
     _chewieController?.dispose();
     _videoController?.removeListener(_onVideoUpdate);
@@ -175,6 +208,12 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget> {
     _videoController = null;
     _seekTimer?.cancel();
     if (!keepWakelock) WakelockPlus.disable();
+  }
+
+  /// Pauses playback (e.g. when the screen is covered by a related video or
+  /// the app goes to the background).
+  void pause() {
+    _videoController?.pause();
   }
 
   @override
@@ -221,7 +260,9 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget> {
     if (position != null && position > Duration.zero) {
       await video.seekTo(position);
     }
-    if (play) await video.play();
+    if (play) {
+      await video.play();
+    }
   }
 
   // ─────────────────────────────────────────────────────────────────────────
@@ -242,6 +283,7 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget> {
         ? video.value.duration
         : target;
     video.seekTo(clamped);
+    HapticFeedback.mediumImpact();
 
     setState(() => _seekDelta = forward ? 10 : -10);
     _seekTimer?.cancel();
@@ -290,7 +332,7 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget> {
                     icon: const Icon(Icons.refresh_rounded, size: 16),
                     label: const Text('Retry stream'),
                     style: FilledButton.styleFrom(
-                      backgroundColor: AppTheme.primary,
+                      backgroundColor: Theme.of(context).colorScheme.primary,
                       foregroundColor: Colors.white,
                       visualDensity: VisualDensity.compact,
                     ),
@@ -304,15 +346,15 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget> {
     }
 
     if (_chewieController == null || _videoController == null) {
-      return const AspectRatio(
+      return AspectRatio(
         aspectRatio: 16 / 9,
-        child: ColoredBox(
+        child: const ColoredBox(
           color: Colors.black,
           child: Center(
             child: SizedBox(
               width: 32,
               height: 32,
-              child: CircularProgressIndicator(color: AppTheme.primary, strokeWidth: 2.5),
+              child: CircularProgressIndicator(strokeWidth: 2.5),
             ),
           ),
         ),

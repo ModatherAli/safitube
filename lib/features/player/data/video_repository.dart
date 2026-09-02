@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 
@@ -17,15 +19,72 @@ class VideoFailure implements Exception {
   String toString() => 'VideoFailure: $message';
 }
 
+/// Maps low-level errors (youtube_explode exceptions, timeouts, socket
+/// failures) to user-facing messages.
+String friendlyVideoError(Object error) {
+  if (error is VideoFailure) return error.message;
+  if (error is TimeoutException) {
+    return 'The request timed out. Check your connection and try again.';
+  }
+  final text = error.toString();
+  if (text.contains('VideoUnavailableException')) {
+    return 'This video is unavailable. It may have been removed or made private.';
+  }
+  if (text.contains('VideoUnplayableException')) {
+    return 'This video cannot be played. It may be age-restricted, '
+        'region-locked or require purchase.';
+  }
+  if (text.contains('SocketException') || text.contains('ClientException')) {
+    return 'Network error — check your connection and try again.';
+  }
+  return 'Something went wrong while loading this video. Please try again.';
+}
+
 class YoutubeExplodeVideoRepository implements VideoRepository {
-  YoutubeExplodeVideoRepository({YoutubeExplode? yt}) : _yt = yt ?? YoutubeClient.instance;
+  YoutubeExplodeVideoRepository({YoutubeExplode? yt})
+    : _yt = yt ?? YoutubeClient.instance;
 
   final YoutubeExplode _yt;
+
+  static const _timeout = Duration(seconds: 20);
+  static const _cacheTtl = Duration(hours: 4);
+  static const _cacheCapacity = 30;
+
+  /// Stream manifests keyed by videoId — reused between format listing and
+  /// watch-URL resolution so the manifest is fetched once per video.
+  final Map<String, ({StreamManifest manifest, DateTime at})> _manifests = {};
+
+  /// Video metadata keyed by videoId — reused for related-video lookups.
+  final Map<String, ({Video video, DateTime at})> _videos = {};
+
+  Future<StreamManifest> _manifest(String videoId) async {
+    final cached = _manifests[videoId];
+    if (cached != null &&
+        DateTime.now().difference(cached.at) < _cacheTtl) {
+      return cached.manifest;
+    }
+    final manifest =
+        await _yt.videos.streamsClient.getManifest(videoId).timeout(_timeout);
+    if (_manifests.length >= _cacheCapacity) _manifests.clear();
+    _manifests[videoId] = (manifest: manifest, at: DateTime.now());
+    return manifest;
+  }
+
+  Future<Video> _video(String videoId) async {
+    final cached = _videos[videoId];
+    if (cached != null && DateTime.now().difference(cached.at) < _cacheTtl) {
+      return cached.video;
+    }
+    final video = await _yt.videos.get(videoId).timeout(_timeout);
+    if (_videos.length >= _cacheCapacity) _videos.clear();
+    _videos[videoId] = (video: video, at: DateTime.now());
+    return video;
+  }
 
   @override
   Future<VideoDetail> getVideo(String videoId) async {
     try {
-      final video = await _yt.videos.get(videoId);
+      final video = await _video(videoId);
       final detail = VideoDetail(
         videoId: video.id.value,
         title: video.title,
@@ -48,7 +107,15 @@ class YoutubeExplodeVideoRepository implements VideoRepository {
       return detail;
     } catch (e) {
       debugPrint('[VideoRepository.getVideo] Failed for $videoId: $e');
-      // If full video details fail (e.g. age check on video metadata), return graceful fallback
+      // Unavailable/deleted videos are surfaced as real failures instead of
+      // a placeholder detail that looks like a working video.
+      final text = e.toString();
+      if (text.contains('VideoUnavailableException') ||
+          text.contains('VideoUnplayableException')) {
+        throw VideoFailure(friendlyVideoError(e));
+      }
+      // If full video details fail for other reasons (transient parsing or
+      // network hiccups after partial success), return a graceful fallback.
       return VideoDetail(
         videoId: videoId,
         title: 'Video ($videoId)',
@@ -74,7 +141,7 @@ class YoutubeExplodeVideoRepository implements VideoRepository {
   /// an empty list when the manifest can't be fetched.
   Future<List<DownloadFormat>> _getFormats(String videoId) async {
     try {
-      final manifest = await _yt.videos.streamsClient.getManifest(videoId);
+      final manifest = await _manifest(videoId);
       final formats = <DownloadFormat>[];
 
       for (final stream in manifest.muxed) {
@@ -141,9 +208,9 @@ class YoutubeExplodeVideoRepository implements VideoRepository {
 
   @override
   Future<String> getWatchUrl(String videoId) async {
-    // 1. Try standard getManifest
+    // 1. Try standard getManifest (reuses the manifest cached by getVideo).
     try {
-      final manifest = await _yt.videos.streamsClient.getManifest(videoId);
+      final manifest = await _manifest(videoId);
       if (manifest.hls.isNotEmpty) {
         return manifest.hls.first.url.toString();
       }
@@ -155,9 +222,11 @@ class YoutubeExplodeVideoRepository implements VideoRepository {
       debugPrint('[VideoRepository.getWatchUrl] Standard manifest failed for $videoId: $e');
     }
 
-    // 2. Try getHttpLiveStreamUrl (HLS direct bypass)
+    // 2. Try getHttpLiveStreamUrl (HLS direct bypass).
     try {
-      final hlsUrl = await _yt.videos.streamsClient.getHttpLiveStreamUrl(VideoId(videoId));
+      final hlsUrl = await _yt.videos.streamsClient
+          .getHttpLiveStreamUrl(VideoId(videoId))
+          .timeout(_timeout);
       if (hlsUrl.isNotEmpty) {
         return hlsUrl;
       }
@@ -165,7 +234,7 @@ class YoutubeExplodeVideoRepository implements VideoRepository {
       debugPrint('[VideoRepository.getWatchUrl] getHttpLiveStreamUrl failed for $videoId: $e');
     }
 
-    // 3. Fallback: YouTube embed video stream endpoint
+    // 3. Fallback: YouTube embed video stream endpoint.
     throw const VideoFailure(
       'This video has strict YouTube restrictions (age-restricted or region-locked) that prevent direct streaming.',
     );
@@ -174,8 +243,10 @@ class YoutubeExplodeVideoRepository implements VideoRepository {
   @override
   Future<List<Video>> getRelatedVideos(String videoId) async {
     try {
-      final video = await _yt.videos.get(videoId);
-      final related = await _yt.videos.getRelatedVideos(video);
+      final video = await _video(videoId);
+      final related = await _yt.videos
+          .getRelatedVideos(video)
+          .timeout(_timeout);
       return related?.toList() ?? [];
     } catch (e) {
       debugPrint('[VideoRepository.getRelatedVideos] Failed for $videoId: $e');

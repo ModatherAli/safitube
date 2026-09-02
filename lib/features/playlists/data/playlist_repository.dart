@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -5,14 +6,25 @@ import 'package:http/http.dart' as httpapp;
 
 import 'models/playlist_detail.dart';
 
+/// One page of playlist videos plus the token for the following page
+/// (null when the playlist is exhausted).
+class PlaylistPage {
+  const PlaylistPage({required this.items, this.continuationToken});
+  final List<PlaylistVideoItem> items;
+  final String? continuationToken;
+}
+
 abstract class PlaylistRepository {
   Future<PlaylistDetail> getPlaylist(String playlistId);
 
   /// Next page of playlist videos via a continuation token.
-  Future<List<PlaylistVideoItem>> fetchNextPage({
+  Future<PlaylistPage> fetchNextPage({
     required String playlistId,
     required String token,
   });
+
+  /// Releases the underlying HTTP client.
+  void dispose();
 }
 
 class PlaylistFailure implements Exception {
@@ -37,10 +49,12 @@ class YoutubeExplodePlaylistRepository implements PlaylistRepository {
   @override
   Future<PlaylistDetail> getPlaylist(String playlistId) async {
     try {
-      final res = await _http.get(
-        Uri.parse('https://www.youtube.com/playlist?list=$playlistId&hl=en'),
-        headers: _headers,
-      );
+      final res = await _http
+          .get(
+            Uri.parse('https://www.youtube.com/playlist?list=$playlistId&hl=en'),
+            headers: _headers,
+          )
+          .timeout(const Duration(seconds: 20));
 
       final data = _extractInitialData(res.body);
       if (data == null) {
@@ -51,32 +65,34 @@ class YoutubeExplodePlaylistRepository implements PlaylistRepository {
     } catch (e) {
       debugPrint('[PlaylistRepository.getPlaylist] Failed for $playlistId: $e');
       if (e is PlaylistFailure) rethrow;
-      throw PlaylistFailure(e.toString());
+      throw PlaylistFailure(_friendlyMessage(e));
     }
   }
 
   @override
-  Future<List<PlaylistVideoItem>> fetchNextPage({
+  Future<PlaylistPage> fetchNextPage({
     required String playlistId,
     required String token,
   }) async {
     try {
-      final res = await _http.post(
-        Uri.parse(
-          'https://www.youtube.com/youtubei/v1/browse?key=AIzaSyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8&continuation=${Uri.encodeComponent(token)}',
-        ),
-        headers: {..._headers, 'Content-Type': 'application/json'},
-        body: jsonEncode({
-          'context': {
-            'client': {
-              'clientName': 'WEB',
-              'clientVersion': '2.20240101.00.00',
-              'hl': 'en',
-              'gl': 'US',
-            },
-          },
-        }),
-      );
+      final res = await _http
+          .post(
+            Uri.parse(
+              'https://www.youtube.com/youtubei/v1/browse?key=AIzaSyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8&continuation=${Uri.encodeComponent(token)}',
+            ),
+            headers: {..._headers, 'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'context': {
+                'client': {
+                  'clientName': 'WEB',
+                  'clientVersion': '2.20250620.01.00',
+                  'hl': 'en',
+                  'gl': 'US',
+                },
+              },
+            }),
+          )
+          .timeout(const Duration(seconds: 20));
 
       final data = jsonDecode(res.body) as Map<String, dynamic>;
       final actions = data['onResponseReceivedActions'] as List<dynamic>?;
@@ -87,14 +103,24 @@ class YoutubeExplodePlaylistRepository implements PlaylistRepository {
             a['reloadContinuationItemsCommand']?['continuationItems'];
         if (items != null) break;
       }
-      if (items == null) return const [];
+      if (items == null) return const PlaylistPage(items: []);
 
       final page = _collectVideos(items, <String>{}, 0);
-      return page.items;
+      return PlaylistPage(
+        items: page.items,
+        continuationToken: page.continuationToken,
+      );
     } catch (e) {
       debugPrint('[PlaylistRepository.fetchNextPage] Failed: $e');
-      return const [];
+      // Propagate so the bloc can keep the token and let the user retry
+      // instead of silently treating the failure as end-of-list.
+      throw PlaylistFailure(_friendlyMessage(e));
     }
+  }
+
+  static String _friendlyMessage(Object e) {
+    if (e is TimeoutException) return 'The request timed out. Check your connection and try again.';
+    return e.toString();
   }
 
   Map<String, dynamic>? _extractInitialData(String html) {
@@ -424,6 +450,7 @@ class YoutubeExplodePlaylistRepository implements PlaylistRepository {
     return node['simpleText'] as String? ?? _runsText(node);
   }
 
+  @override
   void dispose() {
     _http.close();
   }

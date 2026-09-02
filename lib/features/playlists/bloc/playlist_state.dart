@@ -32,6 +32,7 @@ class PlaylistState extends Equatable {
     List<PlaylistVideoItem>? videos,
     bool? isLoadingMore,
     String? errorMessage,
+    bool clearError = false,
   }) {
     return PlaylistState(
       status: status ?? this.status,
@@ -39,7 +40,7 @@ class PlaylistState extends Equatable {
       detail: detail ?? this.detail,
       videos: videos ?? this.videos,
       isLoadingMore: isLoadingMore ?? this.isLoadingMore,
-      errorMessage: errorMessage ?? this.errorMessage,
+      errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
     );
   }
 

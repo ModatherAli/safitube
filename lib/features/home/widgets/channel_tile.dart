@@ -115,7 +115,7 @@ class ChannelTile extends StatelessWidget {
               builder: (context, state) {
                 final isSaved = state.isSaved(item.channelId);
                 return SizedBox(
-                  height: 32,
+                  height: 40,
                   child: isSaved
                       ? OutlinedButton(
                           onPressed: () => _toggleSubscribe(context),

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 
 import '../../core/widgets/shimmer_loading.dart';
@@ -53,8 +54,32 @@ class PlayerView extends StatefulWidget {
   State<PlayerView> createState() => _PlayerViewState();
 }
 
-class _PlayerViewState extends State<PlayerView> {
+class _PlayerViewState extends State<PlayerView> with WidgetsBindingObserver {
   bool _expanded = false;
+
+  /// Handle to the inline player so it can be paused when the app is
+  /// backgrounded or when a related video is opened on top.
+  final GlobalKey<VideoPlayerWidgetState> _playerKey = GlobalKey();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive) {
+      _playerKey.currentState?.pause();
+    }
+  }
 
   void _copyLink(String videoId) {
     Clipboard.setData(ClipboardData(text: 'https://www.youtube.com/watch?v=$videoId'));
@@ -124,6 +149,7 @@ class _PlayerViewState extends State<PlayerView> {
                     child: Container(
                       color: Colors.black,
                       child: VideoPlayerWidget(
+                        key: _playerKey,
                         streamUrl: state.streamUrl!,
                         formats: detail.availableFormats,
                       ),
@@ -164,7 +190,7 @@ class _PlayerViewState extends State<PlayerView> {
                                 Container(
                                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                                   decoration: BoxDecoration(
-                                    color: const Color(0xFFFF3B30),
+                                    color: scheme.error,
                                     borderRadius: BorderRadius.circular(4),
                                   ),
                                   child: const Text(
@@ -330,7 +356,7 @@ class _PlayerViewState extends State<PlayerView> {
                           const Divider(height: 1, indent: 16, endIndent: 16),
                       itemBuilder: (context, index) {
                         final v = state.related[index];
-                        return _RelatedTile(video: v);
+                        return _RelatedTile(video: v, playerKey: _playerKey);
                       },
                     )
                   else
@@ -344,8 +370,15 @@ class _PlayerViewState extends State<PlayerView> {
   }
 
   String _formatViews(int v) {
-    if (v >= 1000000) return '${(v / 1000000).toStringAsFixed(1)}M views';
-    if (v >= 1000) return '${(v / 1000).toStringAsFixed(1)}K views';
+    // Strip a trailing ".0" so "7.0M" renders as "7M".
+    String compact(double n, String suffix) {
+      var s = n.toStringAsFixed(1);
+      if (s.endsWith('.0')) s = s.substring(0, s.length - 2);
+      return '$s$suffix views';
+    }
+
+    if (v >= 1000000) return compact(v / 1000000, 'M');
+    if (v >= 1000) return compact(v / 1000, 'K');
     return '$v views';
   }
 
@@ -399,7 +432,7 @@ class _PlayerSubscribeButton extends StatelessWidget {
       builder: (context, state) {
         final isSaved = state.isSaved(detail.channelId as String);
         return SizedBox(
-          height: 34,
+          height: 40,
           child: isSaved
               ? OutlinedButton(
                   onPressed: () => _toggle(context),
@@ -435,8 +468,9 @@ class _PlayerSubscribeButton extends StatelessWidget {
 }
 
 class _RelatedTile extends StatelessWidget {
-  const _RelatedTile({required this.video});
+  const _RelatedTile({required this.video, required this.playerKey});
   final Video video;
+  final GlobalKey<VideoPlayerWidgetState> playerKey;
 
   @override
   Widget build(BuildContext context) {
@@ -446,8 +480,12 @@ class _RelatedTile extends StatelessWidget {
     final thumb = video.thumbnails.highResUrl;
 
     return InkWell(
-      onTap: () =>
-          Navigator.of(context).push(PlayerScreen.route(video.id.value, title: video.title)),
+      onTap: () {
+        // Stop the outgoing player before covering it with the new one,
+        // otherwise both keep playing audio simultaneously.
+        playerKey.currentState?.pause();
+        Navigator.of(context).push(PlayerScreen.route(video.id.value, title: video.title));
+      },
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         child: Row(
@@ -544,8 +582,15 @@ class _RelatedTile extends StatelessWidget {
   }
 
   String _fmtViews(int v) {
-    if (v >= 1000000) return '${(v / 1000000).toStringAsFixed(1)}M views';
-    if (v >= 1000) return '${(v / 1000).toStringAsFixed(1)}K views';
+    // Strip a trailing ".0" so "7.0M" renders as "7M".
+    String compact(double n, String suffix) {
+      var s = n.toStringAsFixed(1);
+      if (s.endsWith('.0')) s = s.substring(0, s.length - 2);
+      return '$s$suffix views';
+    }
+
+    if (v >= 1000000) return compact(v / 1000000, 'M');
+    if (v >= 1000) return compact(v / 1000, 'K');
     return '$v views';
   }
 
@@ -666,6 +711,11 @@ class _PlayerDownloadButton extends StatelessWidget {
 
         if (downloading) {
           final active = items.firstWhere((i) => i.isActive);
+          final label = switch (active.status) {
+            DownloadStatus.downloading => '${(active.progress * 100).toInt()}%',
+            DownloadStatus.merging => 'Merging…',
+            _ => 'Queued',
+          };
           return FilledButton.tonalIcon(
             onPressed: () => Navigator.of(context).push(DownloadsScreen.route()),
             icon: SizedBox(
@@ -673,13 +723,13 @@ class _PlayerDownloadButton extends StatelessWidget {
               height: 16,
               child: CircularProgressIndicator(
                 strokeWidth: 2,
-                value: active.status == DownloadStatus.downloading ? active.progress : null,
+                value: active.status == DownloadStatus.downloading
+                    ? active.progress
+                    : null,
               ),
             ),
             label: Text(
-              active.status == DownloadStatus.downloading
-                  ? '${(active.progress * 100).toInt()}%'
-                  : 'Pending',
+              label,
               style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
             ),
           );
@@ -696,12 +746,21 @@ class _PlayerDownloadButton extends StatelessWidget {
           );
         }
 
+        final paused = items.any(
+          (i) =>
+              i.status == DownloadStatus.paused ||
+              i.status == DownloadStatus.failed,
+        );
+
         return FilledButton.tonalIcon(
           onPressed: () => DownloadSheet.show(context, detail: detail),
-          icon: const Icon(Icons.download_rounded, size: 18),
-          label: const Text(
-            'Download',
-            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+          icon: Icon(
+            paused ? Icons.download_for_offline_outlined : Icons.download_rounded,
+            size: 18,
+          ),
+          label: Text(
+            paused ? 'Resume download' : 'Download',
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
           ),
           style: FilledButton.styleFrom(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -718,15 +777,21 @@ class _PlayerShareButton extends StatelessWidget {
   final String videoId;
   final String title;
 
-  void _share(BuildContext context) {
+  Future<void> _share(BuildContext context) async {
     final url = 'https://www.youtube.com/watch?v=$videoId';
-    Clipboard.setData(ClipboardData(text: url));
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Video link copied to clipboard'),
-        duration: Duration(seconds: 2),
-      ),
-    );
+    try {
+      await SharePlus.instance.share(ShareParams(text: '$title\n$url'));
+    } catch (_) {
+      await Clipboard.setData(ClipboardData(text: url));
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Video link copied to clipboard'),
+            duration: Duration(seconds: 2),
+          ),
+        );
+      }
+    }
   }
 
   @override

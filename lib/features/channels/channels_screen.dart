@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../core/widgets/shimmer_loading.dart';
 import '../home/search_result_screen.dart';
 import 'bloc/saved_channels_bloc.dart';
 import 'bloc/saved_channels_event.dart';
@@ -25,7 +26,7 @@ class ChannelsScreen extends StatelessWidget {
             switch (state.status) {
               case SavedChannelsStatus.initial:
               case SavedChannelsStatus.loading:
-                return const Center(child: CircularProgressIndicator());
+                return const _ChannelsSkeleton();
               case SavedChannelsStatus.failure:
                 return Center(
                   child: Padding(
@@ -108,7 +109,21 @@ class ChannelsScreen extends StatelessWidget {
 
                     // Grid
                     Expanded(
-                      child: _SubscriptionsGrid(channels: state.channels),
+                      child: RefreshIndicator.adaptive(
+                        onRefresh: () async {
+                          final bloc = context.read<SavedChannelsBloc>();
+                          bloc.add(const SavedChannelsLoadRequested());
+                          await bloc.stream
+                              .firstWhere(
+                                (s) => s.status == SavedChannelsStatus.success,
+                              )
+                              .timeout(
+                                const Duration(seconds: 10),
+                                onTimeout: () => bloc.state,
+                              );
+                        },
+                        child: _SubscriptionsGrid(channels: state.channels),
+                      ),
                     ),
                   ],
                 );
@@ -127,6 +142,7 @@ class _SubscriptionsGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return GridView.builder(
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.all(16),
       gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
         maxCrossAxisExtent: 140,
@@ -202,6 +218,41 @@ class _EmptyState extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Shimmer grid placeholder shown while subscriptions load.
+class _ChannelsSkeleton extends StatelessWidget {
+  const _ChannelsSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return GridView.builder(
+      padding: const EdgeInsets.all(16),
+      physics: const NeverScrollableScrollPhysics(),
+      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+        maxCrossAxisExtent: 140,
+        mainAxisSpacing: 12,
+        crossAxisSpacing: 12,
+        childAspectRatio: 0.72,
+      ),
+      itemCount: 12,
+      itemBuilder: (context, index) {
+        return const Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            AspectRatio(
+              aspectRatio: 1,
+              child: ShimmerBox(borderRadius: 999),
+            ),
+            SizedBox(height: 8),
+            ShimmerBox(height: 10, borderRadius: 5),
+            SizedBox(height: 6),
+            ShimmerBox(height: 8, borderRadius: 4),
+          ],
+        );
+      },
     );
   }
 }

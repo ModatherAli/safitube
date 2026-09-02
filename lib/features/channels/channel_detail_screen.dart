@@ -50,13 +50,21 @@ class _ChannelDetailViewState extends State<ChannelDetailView>
   TabController? _tabController;
   int _tabCount = 0;
 
-  void _updateTabController(ChannelDetailState state) {
+  void _updateTabController(ChannelDetailState state, {bool deferDispose = false}) {
     // Content tabs the channel actually advertises + About.
     final count = state.availableTabs().length + 1;
     if (_tabController == null || _tabCount != count) {
-      _tabController?.dispose();
+      final old = _tabController;
       _tabCount = count;
       _tabController = TabController(length: count, vsync: this);
+      if (old == null) return;
+      if (deferDispose) {
+        // Called from build: disposing a controller the previous frame's
+        // TabBar/TabBarView still reference would throw. Defer one frame.
+        WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+      } else {
+        old.dispose();
+      }
     }
   }
 
@@ -100,7 +108,7 @@ class _ChannelDetailViewState extends State<ChannelDetailView>
             );
           case ChannelDetailStatus.success:
             final detail = state.detail!;
-            _updateTabController(state);
+            _updateTabController(state, deferDispose: true);
 
             // Construct tabs dynamically based on the content tabs the
             // channel actually advertises (Videos / Shorts / Live / Playlists).
@@ -133,11 +141,7 @@ class _ChannelDetailViewState extends State<ChannelDetailView>
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       if (liveCount > 0) ...[
-                        const Icon(
-                          Icons.circle,
-                          size: 7,
-                          color: Color(0xFFFF3B30),
-                        ),
+                        Icon(Icons.circle, size: 7, color: scheme.error),
                         const SizedBox(width: 5),
                       ],
                       const Text('Live'),
@@ -586,7 +590,7 @@ class _VideosTabViewState extends State<_VideosTabView> {
                                                     vertical: 2,
                                                   ),
                                               decoration: BoxDecoration(
-                                                color: const Color(0xFFFF3B30),
+                                                color: scheme.error,
                                                 borderRadius:
                                                     BorderRadius.circular(5),
                                               ),
@@ -666,6 +670,22 @@ class _VideosTabViewState extends State<_VideosTabView> {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Shared tab helpers
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// Dispatches a full channel reload and resolves when the bloc reaches
+/// success again (bounded so the spinner never hangs forever).
+Future<void> _refreshChannel(BuildContext context) async {
+  final bloc = context.read<ChannelDetailBloc>();
+  final channelId = bloc.state.channelId;
+  if (channelId.isEmpty) return;
+  bloc.add(ChannelDetailRefreshRequested(channelId));
+  await bloc.stream
+      .firstWhere((s) => s.status == ChannelDetailStatus.success)
+      .timeout(const Duration(seconds: 10), onTimeout: () => bloc.state);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Shorts Tab (Vertical Grid)
 // ─────────────────────────────────────────────────────────────────────────────
 class _ShortsTabView extends StatefulWidget {
@@ -712,91 +732,100 @@ class _ShortsTabViewState extends State<_ShortsTabView> {
       );
     }
 
-    return GridView.builder(
-      controller: _scroll,
-      padding: const EdgeInsets.only(left: 12, right: 12, top: 12, bottom: 16),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 3,
-        childAspectRatio: 9 / 16,
-        crossAxisSpacing: 10,
-        mainAxisSpacing: 10,
-      ),
-      itemCount: shorts.length + 1,
-      itemBuilder: (context, index) {
-        if (index >= shorts.length) {
-          return _TabFooter(isLoadingMore: data.isLoadingMore);
-        }
-        final item = shorts[index];
-        return InkWell(
-          onTap: () => Navigator.of(
-            context,
-          ).push(PlayerScreen.route(item.videoId, title: item.title)),
-          borderRadius: BorderRadius.circular(12),
-          child: ClipRRect(
+    return RefreshIndicator.adaptive(
+      onRefresh: () => _refreshChannel(context),
+      child: GridView.builder(
+        physics: const AlwaysScrollableScrollPhysics(),
+        controller: _scroll,
+        padding: const EdgeInsets.only(
+          left: 12,
+          right: 12,
+          top: 12,
+          bottom: 16,
+        ),
+        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+          maxCrossAxisExtent: 150,
+          childAspectRatio: 9 / 16,
+          crossAxisSpacing: 10,
+          mainAxisSpacing: 10,
+        ),
+        itemCount: shorts.length + 1,
+        itemBuilder: (context, index) {
+          if (index >= shorts.length) {
+            return _TabFooter(isLoadingMore: data.isLoadingMore);
+          }
+          final item = shorts[index];
+          return InkWell(
+            onTap: () => Navigator.of(
+              context,
+            ).push(PlayerScreen.route(item.videoId, title: item.title)),
             borderRadius: BorderRadius.circular(12),
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                CachedNetworkImage(
-                  imageUrl: item.thumbnailUrl.isNotEmpty
-                      ? item.thumbnailUrl
-                      : 'https://i.ytimg.com/vi/${item.videoId}/hqdefault.jpg',
-                  fit: BoxFit.cover,
-                  placeholder: (context, url) =>
-                      Container(color: scheme.surfaceContainerHighest),
-                  errorWidget: (context, url, error) =>
-                      Container(color: scheme.surfaceContainerHighest),
-                ),
-                // Gradient scrim
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        Colors.transparent,
-                        Colors.black.withValues(alpha: 0.8),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  CachedNetworkImage(
+                    imageUrl: item.thumbnailUrl.isNotEmpty
+                        ? item.thumbnailUrl
+                        : 'https://i.ytimg.com/vi/${item.videoId}/hqdefault.jpg',
+                    fit: BoxFit.cover,
+                    placeholder: (context, url) =>
+                        Container(color: scheme.surfaceContainerHighest),
+                    errorWidget: (context, url, error) =>
+                        Container(color: scheme.surfaceContainerHighest),
+                  ),
+                  // Gradient scrim
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          Colors.transparent,
+                          Colors.black.withValues(alpha: 0.8),
+                        ],
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    left: 8,
+                    right: 8,
+                    bottom: 8,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          item.title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            height: 1.25,
+                          ),
+                        ),
+                        if (item.viewCountLabel.isNotEmpty) ...[
+                          const SizedBox(height: 3),
+                          Text(
+                            item.viewCountLabel,
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.8),
+                              fontSize: 10,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),
-                ),
-                Positioned(
-                  left: 8,
-                  right: 8,
-                  bottom: 8,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        item.title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w600,
-                          height: 1.25,
-                        ),
-                      ),
-                      if (item.viewCountLabel.isNotEmpty) ...[
-                        const SizedBox(height: 3),
-                        Text(
-                          item.viewCountLabel,
-                          style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.8),
-                            fontSize: 10,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 }
@@ -848,109 +877,114 @@ class _PlaylistsTabViewState extends State<_PlaylistsTabView> {
       );
     }
 
-    return ListView.separated(
-      controller: _scroll,
-      padding: const EdgeInsets.all(16),
-      itemCount: playlists.length + 1,
-      separatorBuilder: (context, index) => const SizedBox(height: 12),
-      itemBuilder: (context, index) {
-        if (index >= playlists.length) {
-          return _TabFooter(isLoadingMore: data.isLoadingMore);
-        }
-        final pl = playlists[index];
-        return Card(
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: () =>
-                Navigator.of(context).push(PlaylistScreen.route(pl.playlistId)),
-            child: Row(
-              children: [
-                SizedBox(
-                  width: 130,
-                  child: AspectRatio(
-                    aspectRatio: 16 / 9,
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        if (pl.thumbnailUrl.isNotEmpty)
-                          CachedNetworkImage(
-                            imageUrl: pl.thumbnailUrl,
-                            fit: BoxFit.cover,
-                            placeholder: (context, url) => Container(
-                              color: scheme.surfaceContainerHighest,
-                            ),
-                            errorWidget: (context, url, error) => Container(
-                              color: scheme.surfaceContainerHighest,
-                            ),
-                          )
-                        else
-                          Container(color: scheme.surfaceContainerHighest),
-                        Positioned(
-                          right: 0,
-                          top: 0,
-                          bottom: 0,
-                          width: 42,
-                          child: Container(
-                            color: Colors.black.withValues(alpha: 0.65),
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                const Icon(
-                                  Icons.playlist_play_rounded,
-                                  color: Colors.white,
-                                  size: 20,
-                                ),
-                                if (pl.videoCountLabel.isNotEmpty)
-                                  Text(
-                                    pl.videoCountLabel,
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.w600,
-                                    ),
+    return RefreshIndicator.adaptive(
+      onRefresh: () => _refreshChannel(context),
+      child: ListView.separated(
+        physics: const AlwaysScrollableScrollPhysics(),
+        controller: _scroll,
+        padding: const EdgeInsets.all(16),
+        itemCount: playlists.length + 1,
+        separatorBuilder: (context, index) => const SizedBox(height: 12),
+        itemBuilder: (context, index) {
+          if (index >= playlists.length) {
+            return _TabFooter(isLoadingMore: data.isLoadingMore);
+          }
+          final pl = playlists[index];
+          return Card(
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: () => Navigator.of(
+                context,
+              ).push(PlaylistScreen.route(pl.playlistId)),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 130,
+                    child: AspectRatio(
+                      aspectRatio: 16 / 9,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          if (pl.thumbnailUrl.isNotEmpty)
+                            CachedNetworkImage(
+                              imageUrl: pl.thumbnailUrl,
+                              fit: BoxFit.cover,
+                              placeholder: (context, url) => Container(
+                                color: scheme.surfaceContainerHighest,
+                              ),
+                              errorWidget: (context, url, error) => Container(
+                                color: scheme.surfaceContainerHighest,
+                              ),
+                            )
+                          else
+                            Container(color: scheme.surfaceContainerHighest),
+                          Positioned(
+                            right: 0,
+                            top: 0,
+                            bottom: 0,
+                            width: 42,
+                            child: Container(
+                              color: Colors.black.withValues(alpha: 0.65),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  const Icon(
+                                    Icons.playlist_play_rounded,
+                                    color: Colors.white,
+                                    size: 20,
                                   ),
-                              ],
+                                  if (pl.videoCountLabel.isNotEmpty)
+                                    Text(
+                                      pl.videoCountLabel,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                ],
+                              ),
                             ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      vertical: 8,
-                      horizontal: 6,
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          pl.title,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: text.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w600,
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 8,
+                        horizontal: 6,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            pl.title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: text.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'Playlist',
-                          style: text.bodySmall?.copyWith(
-                            color: scheme.onSurfaceVariant,
+                          const SizedBox(height: 4),
+                          Text(
+                            'Playlist',
+                            style: text.bodySmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 }
@@ -1365,7 +1399,7 @@ class _SubscribeButton extends StatelessWidget {
       builder: (context, state) {
         final saved = state.isSaved(detail.channelId);
         return SizedBox(
-          height: 36,
+          height: 40,
           child: saved
               ? OutlinedButton(
                   onPressed: () => _toggle(context),

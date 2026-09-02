@@ -126,172 +126,183 @@ class _PlaylistContentState extends State<_PlaylistContent> {
     final detail = widget.detail;
     final videos = widget.videos;
 
-    return CustomScrollView(
-      controller: _scroll,
-      slivers: [
-        SliverToBoxAdapter(child: _PlaylistHeader(detail: detail)),
-        SliverList.separated(
-          itemCount: videos.length + 1,
-          separatorBuilder: (context, index) =>
-              const Divider(height: 1, indent: 16, endIndent: 16),
-          itemBuilder: (context, index) {
-            // Footer: spinner while the next page loads.
-            if (index >= videos.length) {
-              return Padding(
-                padding: const EdgeInsets.symmetric(vertical: 20),
-                child: Center(
-                  child: widget.isLoadingMore || detail.hasMore
-                      ? const SizedBox(
-                          width: 26,
-                          height: 26,
-                          child: CircularProgressIndicator(strokeWidth: 2.5),
-                        )
-                      : const SizedBox(height: 26),
-                ),
-              );
-            }
-            final v = videos[index];
-            return InkWell(
-              onTap: () => Navigator.of(
-                context,
-              ).push(PlayerScreen.route(v.videoId, title: v.title)),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 8,
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // Position / index badge
-                    SizedBox(
-                      width: 24,
-                      child: Padding(
-                        padding: const EdgeInsets.only(top: 30),
-                        child: Text(
-                          '${index + 1}',
-                          textAlign: TextAlign.center,
-                          style: text.bodySmall?.copyWith(
-                            color: scheme.onSurfaceVariant,
-                            fontWeight: FontWeight.w600,
+    return RefreshIndicator.adaptive(
+      onRefresh: () async {
+        final bloc = context.read<PlaylistBloc>();
+        bloc.add(PlaylistRetryRequested(widget.detail.playlistId));
+        await bloc.stream
+            .firstWhere((s) => s.status == PlaylistStatus.success)
+            .timeout(const Duration(seconds: 10), onTimeout: () => bloc.state);
+      },
+      child: CustomScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        controller: _scroll,
+        slivers: [
+          SliverToBoxAdapter(child: _PlaylistHeader(detail: detail)),
+          SliverList.separated(
+            itemCount: videos.length + 1,
+            separatorBuilder: (context, index) =>
+                const Divider(height: 1, indent: 16, endIndent: 16),
+            itemBuilder: (context, index) {
+              // Footer: spinner while the next page loads.
+              if (index >= videos.length) {
+                return Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 20),
+                  child: Center(
+                    child: widget.isLoadingMore || detail.hasMore
+                        ? const SizedBox(
+                            width: 26,
+                            height: 26,
+                            child: CircularProgressIndicator(strokeWidth: 2.5),
+                          )
+                        : const SizedBox(height: 26),
+                  ),
+                );
+              }
+              final v = videos[index];
+              return InkWell(
+                onTap: () => Navigator.of(
+                  context,
+                ).push(PlayerScreen.route(v.videoId, title: v.title)),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 8,
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Position / index badge
+                      SizedBox(
+                        width: 24,
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 30),
+                          child: Text(
+                            '${index + 1}',
+                            textAlign: TextAlign.center,
+                            style: text.bodySmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 10),
-                    // Thumbnail
-                    Expanded(
-                      child: Row(
-                        children: [
-                          SizedBox(
-                            width: 130,
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(12),
-                              child: AspectRatio(
-                                aspectRatio: 16 / 9,
-                                child: Stack(
-                                  fit: StackFit.expand,
-                                  children: [
-                                    CachedNetworkImage(
-                                      imageUrl: v.thumbnailUrl.isNotEmpty
-                                          ? v.thumbnailUrl
-                                          : 'https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg',
-                                      fit: BoxFit.cover,
-                                      placeholder: (context, url) => Container(
-                                        color: scheme.surfaceContainerHighest,
+                      const SizedBox(width: 10),
+                      // Thumbnail
+                      Expanded(
+                        child: Row(
+                          children: [
+                            SizedBox(
+                              width: 130,
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(12),
+                                child: AspectRatio(
+                                  aspectRatio: 16 / 9,
+                                  child: Stack(
+                                    fit: StackFit.expand,
+                                    children: [
+                                      CachedNetworkImage(
+                                        imageUrl: v.thumbnailUrl.isNotEmpty
+                                            ? v.thumbnailUrl
+                                            : 'https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg',
+                                        fit: BoxFit.cover,
+                                        placeholder: (context, url) =>
+                                            Container(
+                                              color: scheme
+                                                  .surfaceContainerHighest,
+                                            ),
+                                        errorWidget: (context, url, error) =>
+                                            Container(
+                                              color: scheme
+                                                  .surfaceContainerHighest,
+                                              child: Icon(
+                                                Icons.broken_image_outlined,
+                                                size: 24,
+                                                color: scheme.onSurfaceVariant,
+                                              ),
+                                            ),
                                       ),
-                                      errorWidget: (context, url, error) =>
-                                          Container(
-                                            color:
-                                                scheme.surfaceContainerHighest,
-                                            child: Icon(
-                                              Icons.broken_image_outlined,
-                                              size: 24,
-                                              color: scheme.onSurfaceVariant,
+                                      if (v.durationLabel.isNotEmpty)
+                                        Positioned(
+                                          right: 6,
+                                          bottom: 6,
+                                          child: Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 6,
+                                              vertical: 2,
                                             ),
-                                          ),
-                                    ),
-                                    if (v.durationLabel.isNotEmpty)
-                                      Positioned(
-                                        right: 6,
-                                        bottom: 6,
-                                        child: Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 6,
-                                            vertical: 2,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: Colors.black.withValues(
-                                              alpha: 0.75,
+                                            decoration: BoxDecoration(
+                                              color: Colors.black.withValues(
+                                                alpha: 0.75,
+                                              ),
+                                              borderRadius:
+                                                  BorderRadius.circular(6),
                                             ),
-                                            borderRadius: BorderRadius.circular(
-                                              6,
-                                            ),
-                                          ),
-                                          child: Text(
-                                            v.durationLabel,
-                                            style: const TextStyle(
-                                              color: Colors.white,
-                                              fontSize: 10.5,
-                                              fontWeight: FontWeight.w600,
+                                            child: Text(
+                                              v.durationLabel,
+                                              style: const TextStyle(
+                                                color: Colors.white,
+                                                fontSize: 10.5,
+                                                fontWeight: FontWeight.w600,
+                                              ),
                                             ),
                                           ),
                                         ),
-                                      ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  v.title,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: text.titleSmall?.copyWith(
-                                    fontWeight: FontWeight.w600,
-                                    height: 1.3,
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  v.author,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: text.bodySmall?.copyWith(
-                                    color: scheme.onSurfaceVariant.withValues(
-                                      alpha: 0.8,
+                            const SizedBox(width: 14),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    v.title,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: text.titleSmall?.copyWith(
+                                      fontWeight: FontWeight.w600,
+                                      height: 1.3,
                                     ),
                                   ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  _subtitle(v),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: text.bodySmall?.copyWith(
-                                    color: scheme.onSurfaceVariant.withValues(
-                                      alpha: 0.8,
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    v.author,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: text.bodySmall?.copyWith(
+                                      color: scheme.onSurfaceVariant.withValues(
+                                        alpha: 0.8,
+                                      ),
                                     ),
                                   ),
-                                ),
-                              ],
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    _subtitle(v),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: text.bodySmall?.copyWith(
+                                      color: scheme.onSurfaceVariant.withValues(
+                                        alpha: 0.8,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-            );
-          },
-        ),
-      ],
+              );
+            },
+          ),
+        ],
+      ),
     );
   }
 

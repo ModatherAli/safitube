@@ -1,3 +1,4 @@
+import 'package:bloc_concurrency/bloc_concurrency.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -8,11 +9,16 @@ import 'search_state.dart';
 
 class SearchBloc extends Bloc<SearchEvent, SearchState> {
   SearchBloc({required this._repository}) : super(const SearchState()) {
-    on<SearchRequested>(_onSearchRequested);
+    on<SearchRequested>(
+      _onSearchRequested,
+      // One search at a time; drop requests that arrive while another is
+      // in flight so repository continuation state can't be corrupted.
+      transformer: droppable(),
+    );
     on<SearchNextPageRequested>(
       _onSearchNextPageRequested,
       // Prevent overlapping page-load events.
-      transformer: (events, mapper) => events.asyncExpand(mapper),
+      transformer: droppable(),
     );
     on<SearchCleared>(_onSearchCleared);
   }
@@ -39,6 +45,7 @@ class SearchBloc extends Bloc<SearchEvent, SearchState> {
 
     try {
       final items = await _repository.search(query);
+      if (isClosed) return;
       emit(
         state.copyWith(
           status: SearchStatus.success,
@@ -49,15 +56,17 @@ class SearchBloc extends Bloc<SearchEvent, SearchState> {
       );
     } on SearchFailure catch (e) {
       debugPrint('[SearchBloc] Search failed for "$query": ${e.message}');
+      if (isClosed) return;
       emit(
         state.copyWith(status: SearchStatus.failure, errorMessage: e.message),
       );
     } catch (e) {
       debugPrint('[SearchBloc] Search error for "$query": $e');
+      if (isClosed) return;
       emit(
         state.copyWith(
           status: SearchStatus.failure,
-          errorMessage: e.toString(),
+          errorMessage: friendlySearchError(e),
         ),
       );
     }
@@ -75,17 +84,34 @@ class SearchBloc extends Bloc<SearchEvent, SearchState> {
 
     try {
       final newItems = await _repository.searchNextPage();
+      if (isClosed) return;
+
+      // YouTube continuations can repeat items across pages.
+      final seen = state.items
+          .map((i) => i.key)
+          .toSet();
+      final merged = [
+        ...state.items,
+        ...newItems.where((i) => seen.add(i.key)),
+      ];
+
       emit(
         state.copyWith(
-          items: [...state.items, ...newItems],
+          items: merged,
           hasMore: _repository.hasMore,
           isLoadingMore: false,
         ),
       );
     } catch (e) {
       debugPrint('[SearchBloc] Load more failed: $e');
-      // On failure, just stop the loading spinner – keep existing items.
-      emit(state.copyWith(isLoadingMore: false, hasMore: false));
+      if (isClosed) return;
+      // Keep existing items and hasMore so the user can retry the page.
+      emit(
+        state.copyWith(
+          isLoadingMore: false,
+          errorMessage: friendlySearchError(e),
+        ),
+      );
     }
   }
 

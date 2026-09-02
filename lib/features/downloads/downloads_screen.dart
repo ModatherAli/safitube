@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -54,24 +55,6 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed to share: $e')));
       }
     }
-  }
-
-  void _retryDownload(BuildContext context, DownloadItem item) {
-    final bloc = context.read<DownloadsBloc>();
-    final request = DownloadRequest(
-      videoId: item.videoId,
-      title: item.title,
-      author: item.author,
-      thumbnailUrl: item.thumbnailUrl,
-      type: item.type,
-      format: DownloadFormatSnapshot(
-        qualityLabel: item.formatLabel,
-        fileExtension: item.fileExtension,
-        url: item.url,
-        sizeBytes: item.totalBytes,
-      ),
-    );
-    bloc.add(DownloadsItemRequested(request));
   }
 
   Future<void> _confirmDelete(BuildContext context, DownloadItem item) async {
@@ -150,21 +133,30 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
                     _FilterTab(
                       label: 'All (${allItems.length})',
                       isSelected: _filterIndex == 0,
-                      onTap: () => setState(() => _filterIndex = 0),
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        setState(() => _filterIndex = 0);
+                      },
                     ),
                     const SizedBox(width: 8),
                     _FilterTab(
                       label:
                           'Videos (${allItems.where((i) => i.type == DownloadType.video).length})',
                       isSelected: _filterIndex == 1,
-                      onTap: () => setState(() => _filterIndex = 1),
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        setState(() => _filterIndex = 1);
+                      },
                     ),
                     const SizedBox(width: 8),
                     _FilterTab(
                       label:
                           'Audio (${allItems.where((i) => i.type == DownloadType.audio).length})',
                       isSelected: _filterIndex == 2,
-                      onTap: () => setState(() => _filterIndex = 2),
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        setState(() => _filterIndex = 2);
+                      },
                     ),
                   ],
                 ),
@@ -194,10 +186,12 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
                                 Navigator.of(context).push(LocalPlayerScreen.route(item));
                               }
                             },
-                            onCancel: () => context.read<DownloadsBloc>().add(
-                              DownloadsCancelRequested(item.key),
+                            onPause: () => context.read<DownloadsBloc>().add(
+                              DownloadsPauseRequested(item.key),
                             ),
-                            onRetry: () => _retryDownload(context, item),
+                            onResume: () => context.read<DownloadsBloc>().add(
+                              DownloadsResumeRequested(item.key),
+                            ),
                             onShare: () => _shareFile(context, item),
                             onDelete: () => _confirmDelete(context, item),
                           );
@@ -226,7 +220,8 @@ class _FilterTab extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(20),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+        constraints: const BoxConstraints(minHeight: 40),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         decoration: BoxDecoration(
           color: isSelected
               ? scheme.primary
@@ -250,16 +245,16 @@ class _DownloadTile extends StatelessWidget {
   const _DownloadTile({
     required this.item,
     required this.onTap,
-    required this.onCancel,
-    required this.onRetry,
+    required this.onPause,
+    required this.onResume,
     required this.onShare,
     required this.onDelete,
   });
 
   final DownloadItem item;
   final VoidCallback onTap;
-  final VoidCallback onCancel;
-  final VoidCallback onRetry;
+  final VoidCallback onPause;
+  final VoidCallback onResume;
   final VoidCallback onShare;
   final VoidCallback onDelete;
 
@@ -277,11 +272,31 @@ class _DownloadTile extends StatelessWidget {
     return '$bytes B';
   }
 
+  String _formatEta(int? seconds) {
+    if (seconds == null || seconds <= 0) return '';
+    if (seconds >= 3600) {
+      final h = seconds ~/ 3600;
+      final m = (seconds % 3600) ~/ 60;
+      return '${h}h ${m}m left';
+    }
+    if (seconds >= 60) {
+      final m = seconds ~/ 60;
+      final s = seconds % 60;
+      return '${m}m ${s}s left';
+    }
+    return '${seconds}s left';
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final text = theme.textTheme;
+
+    final showProgress =
+        item.status == DownloadStatus.pending ||
+        item.status == DownloadStatus.downloading ||
+        item.status == DownloadStatus.merging;
 
     return Material(
       color: scheme.surfaceContainerHighest.withValues(alpha: 0.35),
@@ -377,12 +392,30 @@ class _DownloadTile extends StatelessWidget {
                     ),
                   ),
 
-                  // Trailing popup menu or cancel button
-                  if (item.isActive)
+                  // Trailing controls
+                  if (showProgress)
                     IconButton(
                       icon: const Icon(Icons.close_rounded),
-                      tooltip: 'Cancel download',
-                      onPressed: onCancel,
+                      tooltip: item.status == DownloadStatus.pending
+                          ? 'Cancel download'
+                          : 'Pause download',
+                      onPressed: onPause,
+                    )
+                  else if (item.status == DownloadStatus.paused)
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          icon: const Icon(Icons.play_arrow_rounded),
+                          tooltip: 'Resume download',
+                          onPressed: onResume,
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.delete_outline_rounded),
+                          tooltip: 'Delete',
+                          onPressed: onDelete,
+                        ),
+                      ],
                     )
                   else if (item.status == DownloadStatus.failed)
                     Row(
@@ -391,7 +424,7 @@ class _DownloadTile extends StatelessWidget {
                         IconButton(
                           icon: const Icon(Icons.refresh_rounded),
                           tooltip: 'Retry download',
-                          onPressed: onRetry,
+                          onPressed: onResume,
                         ),
                         IconButton(
                           icon: const Icon(Icons.delete_outline_rounded),
@@ -452,13 +485,15 @@ class _DownloadTile extends StatelessWidget {
                 ],
               ),
 
-              // Progress bar when downloading/pending
-              if (item.isActive) ...[
+              // Progress bar while queued/transferring/merging
+              if (showProgress) ...[
                 const SizedBox(height: 10),
                 ClipRRect(
                   borderRadius: BorderRadius.circular(4),
                   child: LinearProgressIndicator(
-                    value: item.status == DownloadStatus.downloading ? item.progress : null,
+                    value: item.status == DownloadStatus.downloading
+                        ? item.progress
+                        : null,
                     minHeight: 4,
                   ),
                 ),
@@ -467,23 +502,56 @@ class _DownloadTile extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text(
-                      item.status == DownloadStatus.pending
-                          ? 'Waiting...'
-                          : '${(item.progress * 100).toInt()}%',
+                      switch (item.status) {
+                        DownloadStatus.pending => 'Queued…',
+                        DownloadStatus.merging => 'Merging…',
+                        DownloadStatus.downloading =>
+                          '${(item.progress * 100).toInt()}%',
+                        _ => '',
+                      },
                       style: text.bodySmall?.copyWith(
                         fontSize: 11,
                         color: scheme.primary,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                    if (item.totalBytes > 0)
-                      Text(
-                        '${_formatBytes(item.receivedBytes)} / ${_formatBytes(item.totalBytes)}',
-                        style: text.bodySmall?.copyWith(
-                          fontSize: 11,
-                          color: scheme.onSurfaceVariant,
-                        ),
+                    Text(
+                      item.status == DownloadStatus.downloading
+                          ? [
+                              if (item.totalBytes > 0)
+                                '${_formatBytes(item.receivedBytes)} / ${_formatBytes(item.totalBytes)}',
+                              if (item.speedBytesPerSec > 0)
+                                '${_formatBytes(item.speedBytesPerSec)}/s',
+                              _formatEta(item.etaSeconds),
+                            ].where((s) => s.isNotEmpty).join(' • ')
+                          : item.totalBytes > 0
+                              ? _formatBytes(item.totalBytes)
+                              : '',
+                      style: text.bodySmall?.copyWith(
+                        fontSize: 11,
+                        color: scheme.onSurfaceVariant,
                       ),
+                    ),
+                  ],
+                ),
+              ],
+
+              // Paused banner
+              if (item.status == DownloadStatus.paused) ...[
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Icon(Icons.pause_circle_outline_rounded,
+                        size: 14, color: scheme.onSurfaceVariant),
+                    const SizedBox(width: 6),
+                    Text(
+                      'Paused${item.receivedBytes > 0 ? ' · ${_formatBytes(item.receivedBytes)} downloaded' : ''}',
+                      style: TextStyle(
+                        color: scheme.onSurfaceVariant,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
                   ],
                 ),
               ],

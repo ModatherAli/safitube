@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -56,7 +57,7 @@ class YoutubeExplodeRepository implements YoutubeSearchRepository {
         'context': {
           'client': {
             'clientName': 'WEB',
-            'clientVersion': '2.20240101.00.00',
+            'clientVersion': '2.20250620.01.00',
             'hl': 'en',
             'gl': 'US',
             'theme': 'CLASSIC',
@@ -72,7 +73,7 @@ class YoutubeExplodeRepository implements YoutubeSearchRepository {
         'context': {
           'client': {
             'clientName': 'WEB',
-            'clientVersion': '2.20240101.00.00',
+            'clientVersion': '2.20250620.01.00',
             'hl': 'en',
             'gl': 'US',
             'theme': 'CLASSIC',
@@ -81,11 +82,13 @@ class YoutubeExplodeRepository implements YoutubeSearchRepository {
       };
     }
 
-    final res = await _http.post(
-      uri,
-      headers: {..._headers, 'Content-Type': 'application/json'},
-      body: jsonEncode(body),
-    );
+    final res = await _http
+        .post(
+          uri,
+          headers: {..._headers, 'Content-Type': 'application/json'},
+          body: jsonEncode(body),
+        )
+        .timeout(const Duration(seconds: 20));
 
     final Map<String, dynamic> data;
     try {

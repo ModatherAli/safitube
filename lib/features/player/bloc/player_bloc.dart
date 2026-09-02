@@ -20,14 +20,21 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
       state.copyWith(
         status: PlayerStatus.loading,
         videoId: event.videoId,
-        errorMessage: null,
+        clearDetail: true,
+        clearError: true,
       ),
     );
 
     try {
-      final detail = await _repository.getVideo(event.videoId);
-      final url = await _repository.getWatchUrl(event.videoId);
-      final related = await _repository.getRelatedVideos(event.videoId);
+      // Detail, watch URL and related videos are independent; run them
+      // concurrently so one slow/failing call doesn't hide the others.
+      final results = await (
+        _repository.getVideo(event.videoId),
+        _repository.getWatchUrl(event.videoId),
+        _repository.getRelatedVideos(event.videoId),
+      ).wait;
+      if (isClosed) return;
+      final (detail, url, related) = results;
 
       emit(
         state.copyWith(
@@ -39,15 +46,17 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
       );
     } on VideoFailure catch (e) {
       debugPrint('[PlayerBloc] Failed for ${event.videoId}: ${e.message}');
+      if (isClosed) return;
       emit(
         state.copyWith(status: PlayerStatus.failure, errorMessage: e.message),
       );
     } catch (e) {
       debugPrint('[PlayerBloc] Error for ${event.videoId}: $e');
+      if (isClosed) return;
       emit(
         state.copyWith(
           status: PlayerStatus.failure,
-          errorMessage: e.toString(),
+          errorMessage: friendlyVideoError(e),
         ),
       );
     }
