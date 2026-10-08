@@ -1,5 +1,5 @@
 import 'package:equatable/equatable.dart';
-import '../data/models/search_item.dart';
+import '../../../domain/entities/search_item.dart';
 
 enum SearchStatus { initial, loading, success, failure }
 
@@ -9,7 +9,8 @@ class SearchState extends Equatable {
     this.query = '',
     this.items = const [],
     this.isLoadingMore = false,
-    this.hasMore = true,
+    this.hasMore = false,
+    this.continuationToken,
     this.errorMessage,
   });
 
@@ -23,6 +24,10 @@ class SearchState extends Equatable {
   /// False once the repository says no more pages are available.
   final bool hasMore;
 
+  /// Token of the next page. Owned by the state (not the repository) so a
+  /// query switch can never mix continuations between queries.
+  final String? continuationToken;
+
   final String? errorMessage;
 
   SearchState copyWith({
@@ -31,6 +36,8 @@ class SearchState extends Equatable {
     List<SearchItem>? items,
     bool? isLoadingMore,
     bool? hasMore,
+    String? continuationToken,
+    bool clearToken = false,
     String? errorMessage,
     bool clearError = false,
   }) {
@@ -40,6 +47,9 @@ class SearchState extends Equatable {
       items: items ?? this.items,
       isLoadingMore: isLoadingMore ?? this.isLoadingMore,
       hasMore: hasMore ?? this.hasMore,
+      continuationToken: clearToken
+          ? null
+          : (continuationToken ?? this.continuationToken),
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
     );
   }
@@ -51,6 +61,7 @@ class SearchState extends Equatable {
     items,
     isLoadingMore,
     hasMore,
+    continuationToken,
     errorMessage,
   ];
 }

@@ -4,21 +4,19 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../core/di/injector.dart';
+import '../../core/player/playback_session.dart';
 import '../player/widgets/video_player_widget.dart';
 import 'bloc/downloads_bloc.dart';
 import 'bloc/downloads_event.dart';
-import 'data/download_paths.dart';
-import 'data/models/download_item.dart';
+import '../../../data/downloads/download_paths.dart';
+import '../../domain/entities/download.dart';
 
 /// Screen for playing downloaded video or audio files offline.
 class LocalPlayerScreen extends StatelessWidget {
   const LocalPlayerScreen({super.key, required this.item});
 
   final DownloadItem item;
-
-  static Route<void> route(DownloadItem item) {
-    return MaterialPageRoute(builder: (context) => LocalPlayerScreen(item: item));
-  }
 
   Future<void> _share(BuildContext context, String path) async {
     try {
@@ -88,7 +86,12 @@ class LocalPlayerScreen extends StatelessWidget {
     final scheme = theme.colorScheme;
     final text = theme.textTheme;
 
-    return Scaffold(
+    return PopScope(
+      onPopInvokedWithResult: (didPop, _) {
+        // Keep local playback running in the mini-player after back.
+        if (didPop) getIt<PlaybackSession>().minimize();
+      },
+      child: Scaffold(
       appBar: AppBar(
         title: Text(
           item.title,
@@ -175,13 +178,26 @@ class LocalPlayerScreen extends StatelessWidget {
             );
           }
 
+          // Bind the shared playback session to this local file. Idempotent:
+          // rebuilding with the same item is a no-op.
+          final session = getIt<PlaybackSession>();
+          schedulePlayback(() {
+            session.load(
+              id: 'local:${item.key}',
+              filePath: resolvedPath,
+              title: item.title,
+              author: item.author,
+              thumbnailUrl: item.thumbnailUrl,
+            );
+          });
+
           return ListView(
             padding: EdgeInsets.zero,
             children: [
               // Player
               Container(
                 color: Colors.black,
-                child: VideoPlayerWidget(filePath: resolvedPath),
+                child: SessionPlayerView(session: session),
               ),
 
               Padding(
@@ -284,6 +300,7 @@ class LocalPlayerScreen extends StatelessWidget {
             ],
           );
         },
+      ),
       ),
     );
   }

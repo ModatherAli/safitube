@@ -5,18 +5,18 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:path/path.dart' as p;
 
-import '../data/download_background.dart';
-import '../data/download_paths.dart';
-import '../data/download_service.dart';
-import '../data/download_store.dart';
-import '../data/models/download_item.dart';
+import '../../../core/errors/app_failure.dart';
+import '../../../data/downloads/download_background.dart';
+import '../../../data/downloads/download_paths.dart';
+import '../../../data/downloads/download_service.dart';
+import '../../../data/downloads/download_store.dart';
+import '../../../domain/entities/download.dart';
 import 'downloads_event.dart';
 import 'downloads_state.dart';
 
 class DownloadsBloc extends Bloc<DownloadsEvent, DownloadsState> {
-  DownloadsBloc({DownloadStore? store, DownloadService? service})
+  DownloadsBloc({DownloadStore? store, required this.service})
     : _store = store ?? DownloadStore(),
-      _service = service ?? DownloadService.instance,
       super(const DownloadsState()) {
     on<DownloadsLoadRequested>(_onLoad);
     on<DownloadsItemRequested>(_onDownload);
@@ -25,13 +25,13 @@ class DownloadsBloc extends Bloc<DownloadsEvent, DownloadsState> {
     on<DownloadsResumeRequested>(_onResume);
     on<DownloadsDeleteRequested>(_onDelete);
 
-    _subscription = _service.updates.listen((item) {
+    _subscription = service.updates.listen((item) {
       if (!isClosed) add(DownloadsItemUpdated(item));
     });
   }
 
   final DownloadStore _store;
-  final DownloadService _service;
+  final DownloadService service;
   late final StreamSubscription<DownloadItem> _subscription;
 
   /// Previous status per key, used to detect completion/failure transitions
@@ -53,7 +53,7 @@ class DownloadsBloc extends Bloc<DownloadsEvent, DownloadsState> {
   ) async {
     emit(state.copyWith(status: DownloadsStatus.loading, items: const []));
     try {
-      final items = _store.loadAll();
+      final items = await _store.loadAll();
 
       // Items stuck mid-transfer after an app restart become pending again
       // and are auto-resumed; queued items resume too.
@@ -73,7 +73,7 @@ class DownloadsBloc extends Bloc<DownloadsEvent, DownloadsState> {
           reconciled.add(reset);
           toStart.add(reset);
         } else if (item.status == DownloadStatus.pending &&
-            !_service.isActive(item.key)) {
+            !service.isActive(item.key)) {
           toStart.add(item);
           reconciled.add(item);
         } else {
@@ -92,7 +92,7 @@ class DownloadsBloc extends Bloc<DownloadsEvent, DownloadsState> {
       if (toStart.isNotEmpty) {
         debugPrint('[DownloadsBloc] auto-resuming ${toStart.length} item(s)');
         for (final item in toStart) {
-          unawaited(_service.start(item));
+          unawaited(service.start(item));
         }
       }
     } catch (e) {
@@ -100,7 +100,7 @@ class DownloadsBloc extends Bloc<DownloadsEvent, DownloadsState> {
       emit(
         state.copyWith(
           status: DownloadsStatus.error,
-          errorMessage: e.toString(),
+          errorMessage: AppFailure.from(e).message,
         ),
       );
     }
@@ -164,10 +164,10 @@ class DownloadsBloc extends Bloc<DownloadsEvent, DownloadsState> {
               .toList(),
         ),
       );
-      unawaited(_service.start(restarted));
+      unawaited(service.start(restarted));
       return;
     }
-    if (_service.isActive(key)) return;
+    if (service.isActive(key)) return;
 
     final item = DownloadItem(
       key: key,
@@ -195,7 +195,7 @@ class DownloadsBloc extends Bloc<DownloadsEvent, DownloadsState> {
     );
 
     emit(state.copyWith(items: [...state.items, item]));
-    unawaited(_service.start(item));
+    unawaited(service.start(item));
   }
 
   void _onUpdate(DownloadsItemUpdated event, Emitter<DownloadsState> emit) {
@@ -231,7 +231,7 @@ class DownloadsBloc extends Bloc<DownloadsEvent, DownloadsState> {
     DownloadsPauseRequested event,
     Emitter<DownloadsState> emit,
   ) async {
-    await _service.pause(event.key);
+    await service.pause(event.key);
     final updated = _store.byKey(event.key);
     if (updated != null) {
       emit(
@@ -263,7 +263,7 @@ class DownloadsBloc extends Bloc<DownloadsEvent, DownloadsState> {
             .toList(),
       ),
     );
-    unawaited(_service.start(restarted));
+    unawaited(service.start(restarted));
   }
 
   Future<void> _onDelete(
@@ -272,7 +272,7 @@ class DownloadsBloc extends Bloc<DownloadsEvent, DownloadsState> {
   ) async {
     final item = state.byKey(event.key) ?? _store.byKey(event.key);
     if (item != null) {
-      await _service.deleteFiles(item);
+      await service.deleteFiles(item);
     }
     await _store.remove(event.key);
     emit(

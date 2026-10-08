@@ -1,10 +1,13 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce_flutter/hive_ce_flutter.dart';
-import 'package:safitube/features/downloads/data/download_store.dart';
-import 'package:safitube/features/downloads/data/models/download_item.dart';
+import 'package:safitube/data/downloads/download_store.dart';
+import 'package:safitube/domain/entities/download.dart';
 
 class FakeBox<T> extends Fake implements Box<T> {
   final Map<dynamic, T> _map = {};
+
+  @override
+  Iterable<dynamic> get keys => _map.keys;
 
   @override
   Iterable<T> get values => _map.values;
@@ -95,7 +98,7 @@ void main() {
     await store.save(completedNew);
     await store.save(active2);
 
-    final all = store.loadAll();
+    final all = await store.loadAll();
     final ids = all.map((i) => i.videoId).toList();
 
     // Active items should be at the front

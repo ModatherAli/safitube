@@ -3,10 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-import '../../player/data/models/video_detail.dart';
+import '../../../domain/entities/video.dart';
 import '../bloc/downloads_bloc.dart';
 import '../bloc/downloads_event.dart';
-import '../data/models/download_item.dart';
+import '../../../domain/entities/download.dart';
 
 /// Modal bottom sheet allowing the user to select video or audio format &
 /// quality, then dispatch a download request to [DownloadsBloc].

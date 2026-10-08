@@ -5,12 +5,15 @@ import 'package:hive_ce_flutter/hive_ce_flutter.dart';
 import 'package:safitube/features/downloads/bloc/downloads_bloc.dart';
 import 'package:safitube/features/downloads/bloc/downloads_event.dart';
 import 'package:safitube/features/downloads/bloc/downloads_state.dart';
-import 'package:safitube/features/downloads/data/download_service.dart';
-import 'package:safitube/features/downloads/data/download_store.dart';
-import 'package:safitube/features/downloads/data/models/download_item.dart';
+import 'package:safitube/data/downloads/download_service.dart';
+import 'package:safitube/data/downloads/download_store.dart';
+import 'package:safitube/domain/entities/download.dart';
 
 class FakeBox<T> extends Fake implements Box<T> {
   final Map<dynamic, T> _map = {};
+
+  @override
+  Iterable<dynamic> get keys => _map.keys;
 
   @override
   Iterable<T> get values => _map.values;

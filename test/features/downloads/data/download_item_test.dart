@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:safitube/features/downloads/data/models/download_item.dart';
+import 'package:safitube/domain/entities/download.dart';
 
 void main() {
   group('downloadKey helper', () {

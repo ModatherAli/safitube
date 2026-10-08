@@ -17,6 +17,3 @@ class SearchNextPageRequested extends SearchEvent {
   const SearchNextPageRequested();
 }
 
-class SearchCleared extends SearchEvent {
-  const SearchCleared();
-}

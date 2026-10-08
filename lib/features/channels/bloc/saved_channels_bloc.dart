@@ -1,19 +1,28 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-import '../data/saved_channels_repository.dart';
+import '../../../core/errors/app_failure.dart';
+import '../../../domain/repositories/subscription_repository.dart';
+import '../../../domain/usecases/resolve_subscription.dart';
 import 'saved_channels_event.dart';
 import 'saved_channels_state.dart';
 
+/// The user's followed channels.
+///
+/// Saving resolves missing channel art ([ResolveSubscription]) so channels
+/// subscribed from the player never show placeholder avatars in the grid.
 class SavedChannelsBloc extends Bloc<SavedChannelsEvent, SavedChannelsState> {
-  SavedChannelsBloc({required this._repository})
-    : super(const SavedChannelsState()) {
+  SavedChannelsBloc({
+    required this.repository,
+    required this.resolveSubscription,
+  }) : super(const SavedChannelsState()) {
     on<SavedChannelsLoadRequested>(_onLoad);
     on<SaveChannelRequested>(_onSave);
     on<RemoveChannelRequested>(_onRemove);
   }
 
-  final SavedChannelsRepository _repository;
+  final SubscriptionRepository repository;
+  final ResolveSubscription resolveSubscription;
 
   Future<void> _onLoad(
     SavedChannelsLoadRequested event,
@@ -22,7 +31,7 @@ class SavedChannelsBloc extends Bloc<SavedChannelsEvent, SavedChannelsState> {
     emit(state.copyWith(status: SavedChannelsStatus.loading));
 
     try {
-      final channels = await _repository.loadAll();
+      final channels = await repository.loadAll();
       emit(
         state.copyWith(status: SavedChannelsStatus.success, channels: channels),
       );
@@ -31,7 +40,7 @@ class SavedChannelsBloc extends Bloc<SavedChannelsEvent, SavedChannelsState> {
       emit(
         state.copyWith(
           status: SavedChannelsStatus.failure,
-          errorMessage: e.toString(),
+          errorMessage: AppFailure.from(e).message,
         ),
       );
     }
@@ -44,10 +53,11 @@ class SavedChannelsBloc extends Bloc<SavedChannelsEvent, SavedChannelsState> {
     if (state.isSaved(event.channel.channelId)) return;
 
     try {
-      await _repository.save(event.channel);
+      final channel = await resolveSubscription(event.channel);
+      await repository.save(channel);
       // Recompute from the repository instead of the current state: two
       // concurrent saves of different channels must both survive.
-      final channels = await _repository.loadAll();
+      final channels = await repository.loadAll();
       emit(
         state.copyWith(
           status: SavedChannelsStatus.success,
@@ -61,7 +71,7 @@ class SavedChannelsBloc extends Bloc<SavedChannelsEvent, SavedChannelsState> {
       emit(
         state.copyWith(
           status: SavedChannelsStatus.failure,
-          errorMessage: e.toString(),
+          errorMessage: AppFailure.from(e).message,
         ),
       );
     }
@@ -74,8 +84,8 @@ class SavedChannelsBloc extends Bloc<SavedChannelsEvent, SavedChannelsState> {
     if (!state.isSaved(event.channelId)) return;
 
     try {
-      await _repository.remove(event.channelId);
-      final channels = await _repository.loadAll();
+      await repository.remove(event.channelId);
+      final channels = await repository.loadAll();
       emit(
         state.copyWith(
           status: SavedChannelsStatus.success,
@@ -89,7 +99,7 @@ class SavedChannelsBloc extends Bloc<SavedChannelsEvent, SavedChannelsState> {
       emit(
         state.copyWith(
           status: SavedChannelsStatus.failure,
-          errorMessage: e.toString(),
+          errorMessage: AppFailure.from(e).message,
         ),
       );
     }

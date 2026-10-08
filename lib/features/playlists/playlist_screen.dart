@@ -1,30 +1,27 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../core/router/app_router.dart';
 
 import '../../core/widgets/shimmer_loading.dart';
-import '../player/player_screen.dart';
+import '../../core/widgets/state_views.dart';
 import 'bloc/playlist_bloc.dart';
 import 'bloc/playlist_event.dart';
 import 'bloc/playlist_state.dart';
-import 'data/models/playlist_detail.dart';
-import 'data/playlist_repository.dart';
+import '../../domain/entities/playlist.dart';
+
+import '../../core/di/injector.dart';
+import '../../domain/repositories/playlist_repository.dart';
 
 class PlaylistScreen extends StatelessWidget {
   const PlaylistScreen({super.key, required this.playlistId});
   final String playlistId;
 
-  static Route<void> route(String playlistId) {
-    return MaterialPageRoute(
-      builder: (context) => PlaylistScreen(playlistId: playlistId),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return BlocProvider(
       create: (context) =>
-          PlaylistBloc(repository: YoutubeExplodePlaylistRepository())
+          PlaylistBloc(repository: getIt<PlaylistRepository>())
             ..add(PlaylistRequested(playlistId)),
       child: const PlaylistView(),
     );
@@ -64,7 +61,7 @@ class PlaylistView extends StatelessWidget {
             case PlaylistStatus.loading:
               return const _PlaylistSkeleton();
             case PlaylistStatus.failure:
-              return _ErrorView(
+              return ErrorView(
                 message: state.errorMessage ?? 'Unknown error',
                 onRetry: () => context.read<PlaylistBloc>().add(
                   PlaylistRetryRequested(state.playlistId),
@@ -149,7 +146,7 @@ class _PlaylistContentState extends State<_PlaylistContent> {
                 return Padding(
                   padding: const EdgeInsets.symmetric(vertical: 20),
                   child: Center(
-                    child: widget.isLoadingMore || detail.hasMore
+                    child: widget.isLoadingMore
                         ? const SizedBox(
                             width: 26,
                             height: 26,
@@ -161,9 +158,7 @@ class _PlaylistContentState extends State<_PlaylistContent> {
               }
               final v = videos[index];
               return InkWell(
-                onTap: () => Navigator.of(
-                  context,
-                ).push(PlayerScreen.route(v.videoId, title: v.title)),
+                onTap: () => context.openVideo(v.videoId, title: v.title),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 16,
@@ -587,54 +582,3 @@ class _EmptyView extends StatelessWidget {
   }
 }
 
-class _ErrorView extends StatelessWidget {
-  const _ErrorView({required this.message, required this.onRetry});
-  final String message;
-  final VoidCallback onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              width: 80,
-              height: 80,
-              decoration: BoxDecoration(
-                color: scheme.errorContainer,
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                Icons.error_outline_rounded,
-                size: 38,
-                color: scheme.onErrorContainer,
-              ),
-            ),
-            const SizedBox(height: 20),
-            const Text(
-              'Something went wrong',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              message,
-              style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 24),
-            FilledButton.icon(
-              onPressed: onRetry,
-              icon: const Icon(Icons.refresh_rounded, size: 18),
-              label: const Text('Try Again'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}

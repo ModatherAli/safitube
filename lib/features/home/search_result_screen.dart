@@ -1,17 +1,20 @@
 import 'package:flutter/material.dart';
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../core/router/app_router.dart';
 
 import '../../core/widgets/shimmer_loading.dart';
-import '../channels/channel_detail_screen.dart';
-import '../player/player_screen.dart';
-import '../playlists/playlist_screen.dart';
+import '../../core/widgets/state_views.dart';
+
+import '../../core/di/injector.dart';
+import '../../domain/repositories/search_history_repository.dart';
+import '../../domain/repositories/search_repository.dart';
 import 'bloc/search_bloc.dart';
 import 'bloc/search_event.dart';
 import 'bloc/search_state.dart';
-import 'data/models/search_item.dart';
-import 'data/search_history_store.dart';
-import 'data/youtube_explode_repository.dart';
+import '../../domain/entities/search_item.dart';
 import 'widgets/channel_tile.dart';
 import 'widgets/playlist_tile.dart';
 import 'widgets/video_tile.dart';
@@ -22,15 +25,11 @@ class SearchResultScreen extends StatelessWidget {
   const SearchResultScreen({super.key, required this.query});
   final String query;
 
-  static Route<void> route(String query) {
-    return MaterialPageRoute(builder: (context) => SearchResultScreen(query: query));
-  }
-
   @override
   Widget build(BuildContext context) {
     return BlocProvider(
       create: (context) => SearchBloc(
-        repository: YoutubeExplodeRepository(),
+        repository: getIt<SearchRepository>(),
       )..add(SearchRequested(query)),
       child: SearchResultView(initialQuery: query),
     );
@@ -86,7 +85,7 @@ class _SearchResultViewState extends State<SearchResultView> {
       _currentQuery = trimmed;
       _selectedFilter = SearchFilter.all;
     });
-    SearchHistoryStore.add(trimmed);
+    unawaited(getIt<SearchHistoryRepository>().add(trimmed));
     _focusNode.unfocus();
     // Reset the list so the new query starts from the top.
     if (_scrollController.hasClients) {
@@ -121,9 +120,11 @@ class _SearchResultViewState extends State<SearchResultView> {
               }
               return _buildSkeletonLoader();
             case SearchStatus.failure:
-              return _ErrorView(
-                query: _currentQuery,
+              return ErrorView(
                 message: state.errorMessage ?? 'Unknown error',
+                onRetry: () => context.read<SearchBloc>().add(
+                  SearchRequested(_currentQuery),
+                ),
               );
             case SearchStatus.success:
               if (state.items.isEmpty) {
@@ -144,6 +145,7 @@ class _SearchResultViewState extends State<SearchResultView> {
       shadowColor: scheme.shadow.withValues(alpha: 0.1),
       titleSpacing: 0,
       leading: IconButton(
+        tooltip: 'Back',
         icon: Icon(Icons.arrow_back_rounded, color: scheme.onSurface),
         onPressed: () => Navigator.of(context).pop(),
       ),
@@ -246,19 +248,17 @@ class _SearchResultViewState extends State<SearchResultView> {
                       return switch (item) {
                         VideoSearchItem() => VideoTile(
                           item: item,
-                          onTap: () => Navigator.of(
-                            context,
-                          ).push(PlayerScreen.route(item.videoId, title: item.title)),
+                          onTap: () => context.openVideo(item.videoId, title: item.title),
                         ),
                         ChannelSearchItem() => ChannelTile(
                           item: item,
                           onTap: () =>
-                              Navigator.of(context).push(ChannelDetailScreen.route(item.channelId)),
+                              context.openChannel(item.channelId),
                         ),
                         PlaylistSearchItem() => PlaylistTile(
                           item: item,
                           onTap: () =>
-                              Navigator.of(context).push(PlaylistScreen.route(item.playlistId)),
+                              context.openPlaylist(item.playlistId),
                         ),
                       };
                     },
@@ -346,6 +346,7 @@ class _SearchTextField extends StatelessWidget {
                   ),
                   suffixIcon: value.text.isNotEmpty
                       ? IconButton(
+                          tooltip: 'Clear search',
                           icon: Icon(Icons.close_rounded, size: 18, color: scheme.onSurfaceVariant),
                           onPressed: () => controller.clear(),
                         )
@@ -451,7 +452,11 @@ class _Chip extends StatelessWidget {
   Widget build(BuildContext context) {
     return Align(
       alignment: Alignment.center,
-      child: AnimatedContainer(
+      child: Semantics(
+        selected: isSelected,
+        button: true,
+        label: '$label filter, $count results',
+        child: AnimatedContainer(
         duration: const Duration(milliseconds: 180),
         child: Material(
           color: Colors.transparent,
@@ -481,6 +486,7 @@ class _Chip extends StatelessWidget {
             ),
           ),
         ),
+      ),
       ),
     );
   }
@@ -600,47 +606,3 @@ class _EmptyFilterView extends StatelessWidget {
   }
 }
 
-class _ErrorView extends StatelessWidget {
-  const _ErrorView({required this.query, required this.message});
-  final String query;
-  final String message;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              width: 80,
-              height: 80,
-              decoration: BoxDecoration(color: scheme.errorContainer, shape: BoxShape.circle),
-              child: Icon(Icons.error_outline_rounded, size: 38, color: scheme.onErrorContainer),
-            ),
-            const SizedBox(height: 20),
-            const Text(
-              'Something went wrong',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              message,
-              style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 24),
-            FilledButton.icon(
-              onPressed: () => context.read<SearchBloc>().add(SearchRequested(query)),
-              icon: const Icon(Icons.refresh_rounded, size: 18),
-              label: const Text('Try Again'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}

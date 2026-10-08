@@ -2,8 +2,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:safitube/features/channels/bloc/channel_detail_bloc.dart';
 import 'package:safitube/features/channels/bloc/channel_detail_event.dart';
 import 'package:safitube/features/channels/bloc/channel_detail_state.dart';
-import 'package:safitube/features/channels/data/channel_repository.dart';
-import 'package:safitube/features/channels/data/models/channel_detail.dart';
+import 'package:safitube/domain/repositories/channel_repository.dart';
+import 'package:safitube/domain/entities/channel.dart';
 
 class _FakeChannelRepository implements ChannelRepository {
   _FakeChannelRepository({this.availableTabs = const ['videos']});
@@ -21,8 +21,6 @@ class _FakeChannelRepository implements ChannelRepository {
   final fetchedVideoTokens = <String>[];
   final fetchedPlaylistTokens = <String>[];
 
-  @override
-  void dispose() {}
 
   @override
   Future<ChannelDetail> getChannel(String channelId) async => ChannelDetail(

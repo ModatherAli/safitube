@@ -1,5 +1,5 @@
 import 'package:equatable/equatable.dart';
-import '../data/models/channel_detail.dart';
+import '../../../domain/entities/channel.dart';
 
 enum ChannelDetailStatus { initial, loading, success, failure }
 
@@ -16,6 +16,7 @@ class ChannelTabData extends Equatable {
     this.selectedSort,
     this.isLoadingMore = false,
     this.isLoading = false,
+    this.error,
   });
 
   final List<ChannelVideoItem> items;
@@ -32,6 +33,9 @@ class ChannelTabData extends Equatable {
   final bool isLoadingMore;
   final bool isLoading;
 
+  /// Set when the last page-load failed; the UI offers a retry.
+  final String? error;
+
   bool get hasMore => continuationToken != null;
 
   ChannelTabData copyWith({
@@ -42,6 +46,8 @@ class ChannelTabData extends Equatable {
     ChannelSortOption? selectedSort,
     bool? isLoadingMore,
     bool? isLoading,
+    String? error,
+    bool clearError = false,
   }) {
     return ChannelTabData(
       items: items ?? this.items,
@@ -52,6 +58,7 @@ class ChannelTabData extends Equatable {
       selectedSort: selectedSort ?? this.selectedSort,
       isLoadingMore: isLoadingMore ?? this.isLoadingMore,
       isLoading: isLoading ?? this.isLoading,
+      error: clearError ? null : (error ?? this.error),
     );
   }
 
@@ -63,6 +70,7 @@ class ChannelTabData extends Equatable {
     selectedSort,
     isLoadingMore,
     isLoading,
+    error,
   ];
 }
 
@@ -73,12 +81,14 @@ class ChannelPlaylistTabData extends Equatable {
     this.continuationToken,
     this.isLoadingMore = false,
     this.isLoading = false,
+    this.error,
   });
 
   final List<ChannelPlaylistItem> items;
   final String? continuationToken;
   final bool isLoadingMore;
   final bool isLoading;
+  final String? error;
 
   bool get hasMore => continuationToken != null;
 
@@ -88,6 +98,8 @@ class ChannelPlaylistTabData extends Equatable {
     bool clearToken = false,
     bool? isLoadingMore,
     bool? isLoading,
+    String? error,
+    bool clearError = false,
   }) {
     return ChannelPlaylistTabData(
       items: items ?? this.items,
@@ -96,6 +108,7 @@ class ChannelPlaylistTabData extends Equatable {
           : (continuationToken ?? this.continuationToken),
       isLoadingMore: isLoadingMore ?? this.isLoadingMore,
       isLoading: isLoading ?? this.isLoading,
+      error: clearError ? null : (error ?? this.error),
     );
   }
 
@@ -105,6 +118,7 @@ class ChannelPlaylistTabData extends Equatable {
     continuationToken,
     isLoadingMore,
     isLoading,
+    error,
   ];
 }
 
@@ -118,6 +132,7 @@ class ChannelDetailState extends Equatable {
     this.streams = const ChannelTabData(),
     this.playlists = const ChannelPlaylistTabData(),
     this.errorMessage,
+    this.isRefreshing = false,
   });
 
   final ChannelDetailStatus status;
@@ -128,6 +143,10 @@ class ChannelDetailState extends Equatable {
   final ChannelTabData streams;
   final ChannelPlaylistTabData playlists;
   final String? errorMessage;
+
+  /// True while freshly re-validating content that was rendered from cache
+  /// (stale-while-revalidate).
+  final bool isRefreshing;
 
   /// The tab data slice for a video-like tab.
   ChannelTabData tabData(ChannelTab tab) => switch (tab) {
@@ -175,6 +194,7 @@ class ChannelDetailState extends Equatable {
     ChannelTabData? streams,
     ChannelPlaylistTabData? playlists,
     String? errorMessage,
+    bool? isRefreshing,
   }) {
     return ChannelDetailState(
       status: status ?? this.status,
@@ -185,6 +205,7 @@ class ChannelDetailState extends Equatable {
       streams: streams ?? this.streams,
       playlists: playlists ?? this.playlists,
       errorMessage: errorMessage,
+      isRefreshing: isRefreshing ?? this.isRefreshing,
     );
   }
 
@@ -198,5 +219,6 @@ class ChannelDetailState extends Equatable {
     streams,
     playlists,
     errorMessage,
+    isRefreshing,
   ];
 }

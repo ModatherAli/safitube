@@ -5,8 +5,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../channels/bloc/saved_channels_bloc.dart';
 import '../../channels/bloc/saved_channels_event.dart';
 import '../../channels/bloc/saved_channels_state.dart';
-import '../../channels/data/models/saved_channel.dart';
-import '../data/models/search_item.dart';
+import '../../../domain/entities/saved_channel.dart';
+import '../../../domain/entities/search_item.dart';
 
 class ChannelTile extends StatelessWidget {
   const ChannelTile({super.key, required this.item, this.onTap});

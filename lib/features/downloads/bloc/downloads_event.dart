@@ -1,6 +1,6 @@
 import 'package:equatable/equatable.dart';
 
-import '../data/models/download_item.dart';
+import '../../../domain/entities/download.dart';
 
 /// A request to start a download, produced by the player's download sheet.
 class DownloadRequest extends Equatable {

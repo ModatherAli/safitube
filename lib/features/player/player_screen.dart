@@ -2,26 +2,27 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:youtube_explode_dart/youtube_explode_dart.dart';
+import '../../core/di/injector.dart';
+import '../../core/player/playback_session.dart';
+import '../../core/router/app_router.dart';
+import '../../core/utils/formatters.dart';
 
 import '../../core/widgets/shimmer_loading.dart';
-import '../channels/bloc/saved_channels_bloc.dart';
-import '../channels/bloc/saved_channels_event.dart';
-import '../channels/bloc/saved_channels_state.dart';
-import '../channels/channel_detail_screen.dart';
-import '../channels/data/models/saved_channel.dart';
+import '../channels/widgets/channel_tab_common.dart';
 import '../downloads/bloc/downloads_bloc.dart';
 import '../downloads/bloc/downloads_state.dart';
-import '../downloads/data/models/download_item.dart';
-import '../downloads/downloads_screen.dart';
+import '../../domain/entities/download.dart';
 import '../downloads/widgets/download_sheet.dart';
 import 'bloc/player_bloc.dart';
 import 'bloc/player_event.dart';
 import 'bloc/player_state.dart';
-import 'data/models/video_detail.dart';
-import 'data/video_repository.dart';
+import '../../domain/entities/video.dart';
+
+import '../../domain/repositories/video_repository.dart';
 import 'widgets/video_player_widget.dart';
 
 class PlayerScreen extends StatelessWidget {
@@ -29,17 +30,11 @@ class PlayerScreen extends StatelessWidget {
   final String videoId;
   final String? initialTitle;
 
-  static Route<void> route(String videoId, {String? title}) {
-    return MaterialPageRoute(
-      builder: (context) => PlayerScreen(videoId: videoId, initialTitle: title),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return BlocProvider(
       create: (context) =>
-          PlayerBloc(repository: YoutubeExplodeVideoRepository())..add(PlayerRequested(videoId)),
+          PlayerBloc(repository: getIt<VideoRepository>())..add(PlayerRequested(videoId)),
       child: PlayerView(videoId: videoId, initialTitle: initialTitle),
     );
   }
@@ -54,32 +49,10 @@ class PlayerView extends StatefulWidget {
   State<PlayerView> createState() => _PlayerViewState();
 }
 
-class _PlayerViewState extends State<PlayerView> with WidgetsBindingObserver {
+class _PlayerViewState extends State<PlayerView> {
   bool _expanded = false;
 
-  /// Handle to the inline player so it can be paused when the app is
-  /// backgrounded or when a related video is opened on top.
-  final GlobalKey<VideoPlayerWidgetState> _playerKey = GlobalKey();
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-  }
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    super.dispose();
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.inactive) {
-      _playerKey.currentState?.pause();
-    }
-  }
+  PlaybackSession get _session => getIt<PlaybackSession>();
 
   void _copyLink(String videoId) {
     Clipboard.setData(ClipboardData(text: 'https://www.youtube.com/watch?v=$videoId'));
@@ -116,9 +89,40 @@ class _PlayerViewState extends State<PlayerView> with WidgetsBindingObserver {
             icon: const Icon(Icons.link_rounded),
             onPressed: () => _copyLink(widget.videoId),
           ),
+          IconButton(
+            tooltip: 'Minimize player',
+            icon: const Icon(Icons.picture_in_picture_alt_rounded),
+            onPressed: () {
+              _session.minimize();
+              context.pop();
+            },
+          ),
         ],
       ),
-      body: BlocBuilder<PlayerBloc, PlayerState>(
+      body: PopScope(
+        onPopInvokedWithResult: (didPop, _) {
+          // Backing out of the player keeps audio/video running in the
+          // mini-player; the session is only stopped from there.
+          if (didPop) _session.minimize();
+        },
+        child: BlocConsumer<PlayerBloc, PlayerState>(
+        listenWhen: (prev, cur) => prev.status != cur.status,
+        listener: (context, state) {
+          if (state.status != PlayerStatus.success) return;
+          final detail = state.detail!;
+          // Schedule outside the build phase: load() mutates the session
+          // and notifies its listeners.
+          schedulePlayback(() {
+            _session.load(
+              id: widget.videoId,
+              streamUrl: state.streamUrl,
+              formats: detail.availableFormats,
+              title: detail.title,
+              author: detail.author,
+              thumbnailUrl: detail.thumbnailUrl,
+            );
+          });
+        },
         builder: (context, state) {
           switch (state.status) {
             case PlayerStatus.initial:
@@ -148,11 +152,7 @@ class _PlayerViewState extends State<PlayerView> with WidgetsBindingObserver {
                   SliverToBoxAdapter(
                     child: Container(
                       color: Colors.black,
-                      child: VideoPlayerWidget(
-                        key: _playerKey,
-                        streamUrl: state.streamUrl!,
-                        formats: detail.availableFormats,
-                      ),
+                      child: SessionPlayerView(session: _session),
                     ),
                   ),
 
@@ -227,9 +227,7 @@ class _PlayerViewState extends State<PlayerView> with WidgetsBindingObserver {
                             child: Row(
                               children: [
                                 InkWell(
-                                  onTap: () => Navigator.of(
-                                    context,
-                                  ).push(ChannelDetailScreen.route(detail.channelId)),
+                                  onTap: () => context.openChannel(detail.channelId),
                                   borderRadius: BorderRadius.circular(20),
                                   child: Container(
                                     width: 40,
@@ -255,9 +253,7 @@ class _PlayerViewState extends State<PlayerView> with WidgetsBindingObserver {
                                 const SizedBox(width: 12),
                                 Expanded(
                                   child: InkWell(
-                                    onTap: () => Navigator.of(
-                                      context,
-                                    ).push(ChannelDetailScreen.route(detail.channelId)),
+                                    onTap: () => context.openChannel(detail.channelId),
                                     child: Column(
                                       crossAxisAlignment: CrossAxisAlignment.start,
                                       children: [
@@ -280,7 +276,11 @@ class _PlayerViewState extends State<PlayerView> with WidgetsBindingObserver {
                                     ),
                                   ),
                                 ),
-                                _PlayerSubscribeButton(detail: detail),
+                                ChannelSubscribeButton(
+                  channelId: detail.channelId,
+                  title: detail.channelTitle,
+                  dense: true,
+                ),
                               ],
                             ),
                           ),
@@ -356,7 +356,7 @@ class _PlayerViewState extends State<PlayerView> with WidgetsBindingObserver {
                           const Divider(height: 1, indent: 16, endIndent: 16),
                       itemBuilder: (context, index) {
                         final v = state.related[index];
-                        return _RelatedTile(video: v, playerKey: _playerKey);
+                        return _RelatedTile(video: v);
                       },
                     )
                   else
@@ -365,112 +365,19 @@ class _PlayerViewState extends State<PlayerView> with WidgetsBindingObserver {
               );
           }
         },
+        ),
       ),
     );
   }
 
-  String _formatViews(int v) {
-    // Strip a trailing ".0" so "7.0M" renders as "7M".
-    String compact(double n, String suffix) {
-      var s = n.toStringAsFixed(1);
-      if (s.endsWith('.0')) s = s.substring(0, s.length - 2);
-      return '$s$suffix views';
-    }
+  String _formatViews(int v) => compactViews(v);
 
-    if (v >= 1000000) return compact(v / 1000000, 'M');
-    if (v >= 1000) return compact(v / 1000, 'K');
-    return '$v views';
-  }
-
-  String _formatDate(DateTime d) => '${d.day}/${d.month}/${d.year}';
-}
-
-class _PlayerSubscribeButton extends StatelessWidget {
-  const _PlayerSubscribeButton({required this.detail});
-  final dynamic detail;
-
-  void _toggle(BuildContext context) {
-    final bloc = context.read<SavedChannelsBloc>();
-    final messenger = ScaffoldMessenger.of(context);
-    final isSaved = bloc.state.isSaved(detail.channelId as String);
-
-    if (isSaved) {
-      bloc.add(RemoveChannelRequested(detail.channelId as String));
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text('Unsubscribed from ${detail.channelTitle}'),
-          duration: const Duration(seconds: 2),
-        ),
-      );
-    } else {
-      bloc.add(
-        SaveChannelRequested(
-          SavedChannel(
-            channelId: detail.channelId as String,
-            title: detail.channelTitle as String,
-            logoUrl: '',
-            bannerUrl: '',
-            subscriberCount: null,
-            savedAt: DateTime.now(),
-          ),
-        ),
-      );
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text('Subscribed to ${detail.channelTitle}'),
-          duration: const Duration(seconds: 2),
-        ),
-      );
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-
-    return BlocBuilder<SavedChannelsBloc, SavedChannelsState>(
-      builder: (context, state) {
-        final isSaved = state.isSaved(detail.channelId as String);
-        return SizedBox(
-          height: 40,
-          child: isSaved
-              ? OutlinedButton(
-                  onPressed: () => _toggle(context),
-                  style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    side: BorderSide(color: scheme.outlineVariant),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(17)),
-                  ),
-                  child: Text(
-                    'Subscribed',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                )
-              : FilledButton(
-                  onPressed: () => _toggle(context),
-                  style: FilledButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(17)),
-                  ),
-                  child: const Text(
-                    'Subscribe',
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-                  ),
-                ),
-        );
-      },
-    );
-  }
+  String _formatDate(DateTime d) => formatDate(d);
 }
 
 class _RelatedTile extends StatelessWidget {
-  const _RelatedTile({required this.video, required this.playerKey});
+  const _RelatedTile({required this.video});
   final Video video;
-  final GlobalKey<VideoPlayerWidgetState> playerKey;
 
   @override
   Widget build(BuildContext context) {
@@ -480,12 +387,7 @@ class _RelatedTile extends StatelessWidget {
     final thumb = video.thumbnails.highResUrl;
 
     return InkWell(
-      onTap: () {
-        // Stop the outgoing player before covering it with the new one,
-        // otherwise both keep playing audio simultaneously.
-        playerKey.currentState?.pause();
-        Navigator.of(context).push(PlayerScreen.route(video.id.value, title: video.title));
-      },
+      onTap: () => context.replaceVideo(video.id.value, title: video.title),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         child: Row(
@@ -581,18 +483,7 @@ class _RelatedTile extends StatelessWidget {
     );
   }
 
-  String _fmtViews(int v) {
-    // Strip a trailing ".0" so "7.0M" renders as "7M".
-    String compact(double n, String suffix) {
-      var s = n.toStringAsFixed(1);
-      if (s.endsWith('.0')) s = s.substring(0, s.length - 2);
-      return '$s$suffix views';
-    }
-
-    if (v >= 1000000) return compact(v / 1000000, 'M');
-    if (v >= 1000) return compact(v / 1000, 'K');
-    return '$v views';
-  }
+  String _fmtViews(int v) => compactViews(v);
 
   String _fmtDuration(Duration d) {
     final m = d.inMinutes.remainder(60).toString().padLeft(2, '0');
@@ -717,7 +608,7 @@ class _PlayerDownloadButton extends StatelessWidget {
             _ => 'Queued',
           };
           return FilledButton.tonalIcon(
-            onPressed: () => Navigator.of(context).push(DownloadsScreen.route()),
+            onPressed: context.openDownloads,
             icon: SizedBox(
               width: 16,
               height: 16,
@@ -737,7 +628,7 @@ class _PlayerDownloadButton extends StatelessWidget {
 
         if (completed) {
           return FilledButton.tonalIcon(
-            onPressed: () => Navigator.of(context).push(DownloadsScreen.route()),
+            onPressed: context.openDownloads,
             icon: const Icon(Icons.check_circle_rounded, size: 18),
             label: const Text(
               'Downloaded',

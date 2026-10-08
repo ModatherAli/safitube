@@ -1,6 +1,6 @@
 import 'package:equatable/equatable.dart';
 import 'package:youtube_explode_dart/youtube_explode_dart.dart';
-import '../data/models/video_detail.dart';
+import '../../../domain/entities/video.dart';
 
 enum PlayerStatus { initial, loading, success, failure }
 

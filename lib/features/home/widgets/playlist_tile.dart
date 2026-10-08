@@ -1,7 +1,7 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
-import '../data/models/search_item.dart';
+import '../../../domain/entities/search_item.dart';
 
 class PlaylistTile extends StatelessWidget {
   const PlaylistTile({super.key, required this.item, this.onTap});

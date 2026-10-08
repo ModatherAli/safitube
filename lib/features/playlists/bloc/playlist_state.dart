@@ -1,6 +1,6 @@
 import 'package:equatable/equatable.dart';
 
-import '../data/models/playlist_detail.dart';
+import '../../../domain/entities/playlist.dart';
 
 enum PlaylistStatus { initial, loading, success, failure }
 
@@ -11,6 +11,7 @@ class PlaylistState extends Equatable {
     this.detail,
     this.videos = const [],
     this.isLoadingMore = false,
+    this.continuationToken,
     this.errorMessage,
   });
 
@@ -21,25 +22,35 @@ class PlaylistState extends Equatable {
   /// Videos accumulated so far (initial page + all loaded continuation pages).
   final List<PlaylistVideoItem> videos;
   final bool isLoadingMore;
+
+  /// Token of the next page of videos (null = exhausted). Owned by the state
+  /// so switching playlists can never leak a token across playlists.
+  final String? continuationToken;
   final String? errorMessage;
 
-  bool get hasMore => detail?.hasMore ?? false;
+  bool get hasMore => continuationToken != null;
 
   PlaylistState copyWith({
     PlaylistStatus? status,
     String? playlistId,
     PlaylistDetail? detail,
+    bool clearDetail = false,
     List<PlaylistVideoItem>? videos,
     bool? isLoadingMore,
+    String? continuationToken,
+    bool clearToken = false,
     String? errorMessage,
     bool clearError = false,
   }) {
     return PlaylistState(
       status: status ?? this.status,
       playlistId: playlistId ?? this.playlistId,
-      detail: detail ?? this.detail,
+      detail: clearDetail ? null : (detail ?? this.detail),
       videos: videos ?? this.videos,
       isLoadingMore: isLoadingMore ?? this.isLoadingMore,
+      continuationToken: clearToken
+          ? null
+          : (continuationToken ?? this.continuationToken),
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
     );
   }
@@ -51,6 +62,7 @@ class PlaylistState extends Equatable {
     detail,
     videos,
     isLoadingMore,
+    continuationToken,
     errorMessage,
   ];
 }

@@ -1,12 +1,14 @@
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../core/router/app_router.dart';
 
 import '../../core/theme/theme_cubit.dart';
 import '../downloads/bloc/downloads_bloc.dart';
 import '../downloads/bloc/downloads_state.dart';
-import '../downloads/downloads_screen.dart';
-import '../home/data/search_history_store.dart';
+
+import '../../core/di/injector.dart';
+import '../../domain/repositories/search_history_repository.dart';
 
 class GeneralScreen extends StatelessWidget {
   const GeneralScreen({super.key});
@@ -31,7 +33,7 @@ class GeneralScreen extends StatelessWidget {
     );
 
     if (confirmed == true && context.mounted) {
-      await SearchHistoryStore.clear();
+      await getIt<SearchHistoryRepository>().clear();
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Search history cleared'), duration: Duration(seconds: 2)),
@@ -201,7 +203,7 @@ class GeneralScreen extends StatelessWidget {
                             const Icon(Icons.chevron_right_rounded),
                           ],
                         ),
-                        onTap: () => Navigator.of(context).push(DownloadsScreen.route()),
+                        onTap: () => context.openDownloads(),
                       );
                     },
                   ),

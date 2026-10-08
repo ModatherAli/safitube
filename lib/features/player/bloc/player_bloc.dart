@@ -1,16 +1,21 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import '../data/video_repository.dart';
+
+import '../../../core/errors/app_failure.dart';
+import '../../../domain/repositories/video_repository.dart';
 import 'player_event.dart';
 import 'player_state.dart';
 
+/// Loads everything a video needs: metadata, playable stream URL and
+/// related videos (fetched concurrently so one slow call doesn't block the
+/// others). Download formats come with the detail payload.
 class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
-  PlayerBloc({required this._repository}) : super(const PlayerState()) {
+  PlayerBloc({required this.repository}) : super(const PlayerState()) {
     on<PlayerRequested>(_onRequested);
     on<PlayerRetryRequested>(_onRetry);
   }
 
-  final VideoRepository _repository;
+  final VideoRepository repository;
 
   Future<void> _onRequested(
     PlayerRequested event,
@@ -26,12 +31,10 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     );
 
     try {
-      // Detail, watch URL and related videos are independent; run them
-      // concurrently so one slow/failing call doesn't hide the others.
       final results = await (
-        _repository.getVideo(event.videoId),
-        _repository.getWatchUrl(event.videoId),
-        _repository.getRelatedVideos(event.videoId),
+        repository.getVideo(event.videoId),
+        repository.getWatchUrl(event.videoId),
+        repository.getRelatedVideos(event.videoId),
       ).wait;
       if (isClosed) return;
       final (detail, url, related) = results;
@@ -44,7 +47,7 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
           related: related,
         ),
       );
-    } on VideoFailure catch (e) {
+    } on AppFailure catch (e) {
       debugPrint('[PlayerBloc] Failed for ${event.videoId}: ${e.message}');
       if (isClosed) return;
       emit(
@@ -56,7 +59,7 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
       emit(
         state.copyWith(
           status: PlayerStatus.failure,
-          errorMessage: friendlyVideoError(e),
+          errorMessage: AppFailure.from(e).message,
         ),
       );
     }

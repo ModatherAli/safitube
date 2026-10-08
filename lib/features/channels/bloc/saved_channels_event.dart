@@ -1,6 +1,6 @@
 import 'package:equatable/equatable.dart';
 
-import '../data/models/saved_channel.dart';
+import '../../../domain/entities/saved_channel.dart';
 
 sealed class SavedChannelsEvent extends Equatable {
   const SavedChannelsEvent();

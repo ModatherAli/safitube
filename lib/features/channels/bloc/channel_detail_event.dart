@@ -1,6 +1,6 @@
 import 'package:equatable/equatable.dart';
 
-import '../data/models/channel_detail.dart';
+import '../../../domain/entities/channel.dart';
 import 'channel_detail_state.dart';
 
 sealed class ChannelDetailEvent extends Equatable {

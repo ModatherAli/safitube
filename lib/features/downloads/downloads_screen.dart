@@ -5,20 +5,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:go_router/go_router.dart';
+
 
 import 'bloc/downloads_bloc.dart';
 import 'bloc/downloads_event.dart';
 import 'bloc/downloads_state.dart';
-import 'data/download_paths.dart';
-import 'data/models/download_item.dart';
-import 'local_player_screen.dart';
+import '../../../data/downloads/download_paths.dart';
+import '../../domain/entities/download.dart';
 
 class DownloadsScreen extends StatefulWidget {
   const DownloadsScreen({super.key});
-
-  static Route<void> route() {
-    return MaterialPageRoute(builder: (context) => const DownloadsScreen());
-  }
 
   @override
   State<DownloadsScreen> createState() => _DownloadsScreenState();
@@ -183,7 +180,7 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
                             item: item,
                             onTap: () {
                               if (item.isCompleted) {
-                                Navigator.of(context).push(LocalPlayerScreen.route(item));
+                                context.push('/local-player', extra: item);
                               }
                             },
                             onPause: () => context.read<DownloadsBloc>().add(

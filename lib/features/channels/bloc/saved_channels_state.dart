@@ -1,6 +1,6 @@
 import 'package:equatable/equatable.dart';
 
-import '../data/models/saved_channel.dart';
+import '../../../domain/entities/saved_channel.dart';
 
 enum SavedChannelsStatus { initial, loading, success, failure }
 

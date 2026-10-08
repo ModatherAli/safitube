@@ -1,13 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../core/router/app_router.dart';
 import '../../core/widgets/shimmer_loading.dart';
-import '../home/search_result_screen.dart';
 import 'bloc/saved_channels_bloc.dart';
 import 'bloc/saved_channels_event.dart';
 import 'bloc/saved_channels_state.dart';
-import 'channel_detail_screen.dart';
-import 'data/models/saved_channel.dart';
+import '../../domain/entities/saved_channel.dart';
 import 'widgets/channel_grid_tile.dart';
 
 class ChannelsScreen extends StatelessWidget {
@@ -157,9 +156,7 @@ class _SubscriptionsGrid extends StatelessWidget {
         final channel = channels[index];
         return ChannelGridTile(
           channel: channel,
-          onTap: () => Navigator.of(
-            context,
-          ).push(ChannelDetailScreen.route(channel.channelId)),
+          onTap: () => context.openChannel(channel.channelId),
         );
       },
     );
@@ -211,7 +208,7 @@ class _EmptyState extends StatelessWidget {
             const SizedBox(height: 24),
             FilledButton.icon(
               onPressed: () =>
-                  Navigator.of(context).push(SearchResultScreen.route('')),
+                  context.openSearch(''),
               icon: const Icon(Icons.search_rounded, size: 18),
               label: const Text('Discover Channels'),
             ),

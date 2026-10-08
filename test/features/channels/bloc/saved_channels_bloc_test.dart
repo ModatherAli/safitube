@@ -2,10 +2,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:safitube/features/channels/bloc/saved_channels_bloc.dart';
 import 'package:safitube/features/channels/bloc/saved_channels_event.dart';
 import 'package:safitube/features/channels/bloc/saved_channels_state.dart';
-import 'package:safitube/features/channels/data/models/saved_channel.dart';
-import 'package:safitube/features/channels/data/saved_channels_repository.dart';
+import 'package:safitube/domain/entities/saved_channel.dart';
+import 'package:safitube/domain/entities/video.dart';
+import 'package:safitube/domain/repositories/subscription_repository.dart';
+import 'package:safitube/domain/repositories/video_repository.dart';
+import 'package:safitube/domain/usecases/resolve_subscription.dart';
+import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 
-class InMemorySavedChannelsRepository implements SavedChannelsRepository {
+class InMemorySavedChannelsRepository implements SubscriptionRepository {
   final Map<String, SavedChannel> store = {};
 
   @override
@@ -41,7 +45,10 @@ void main() {
 
   setUp(() {
     repository = InMemorySavedChannelsRepository();
-    bloc = SavedChannelsBloc(repository: repository);
+    bloc = SavedChannelsBloc(
+      repository: repository,
+      resolveSubscription: ResolveSubscription(_NoopVideoRepository()),
+    );
   });
 
   tearDown(() => bloc.close());
@@ -98,4 +105,20 @@ void main() {
 
     expect(bloc.state.channels.length, 1);
   });
+}
+
+class _NoopVideoRepository implements VideoRepository {
+  @override
+  Future<VideoDetail> getVideo(String videoId) => throw UnimplementedError();
+
+  @override
+  Future<({String logoUrl, String bannerUrl})> getChannelArt(
+    String channelId,
+  ) async => (logoUrl: '', bannerUrl: '');
+
+  @override
+  Future<List<Video>> getRelatedVideos(String videoId) async => const [];
+
+  @override
+  Future<String> getWatchUrl(String videoId) => throw UnimplementedError();
 }

@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import 'data/search_history_store.dart';
-import 'search_result_screen.dart';
+
+import '../../core/di/injector.dart';
+import '../../core/router/app_router.dart';
+import '../../domain/repositories/search_history_repository.dart';
+import 'widgets/followed_feed_section.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -26,7 +29,7 @@ class _HomeScreenState extends State<HomeScreen>
   @override
   void initState() {
     super.initState();
-    _history = SearchHistoryStore.read();
+    _reloadHistory();
     _focusNode.addListener(_onFocusChange);
   }
 
@@ -43,9 +46,10 @@ class _HomeScreenState extends State<HomeScreen>
     if (mounted) setState(() {});
   }
 
-  void _reloadHistory() {
+  Future<void> _reloadHistory() async {
+    final history = await getIt<SearchHistoryRepository>().read();
     if (!mounted) return;
-    setState(() => _history = SearchHistoryStore.read());
+    setState(() => _history = history);
   }
 
   Future<void> _submit([String? value]) async {
@@ -60,24 +64,25 @@ class _HomeScreenState extends State<HomeScreen>
       return;
     }
     _focusNode.unfocus();
-    await SearchHistoryStore.add(query);
+    await getIt<SearchHistoryRepository>().add(query);
     if (!mounted) return;
-    _reloadHistory();
-    await Navigator.of(context).push(SearchResultScreen.route(query));
+    await _reloadHistory();
     if (!mounted) return;
-    _reloadHistory();
+    context.openSearch(query);
+    // Refresh history when the user comes back from the results screen.
+    await _reloadHistory();
   }
 
   Future<void> _removeQuery(String query) async {
-    await SearchHistoryStore.remove(query);
+    await getIt<SearchHistoryRepository>().remove(query);
     if (!mounted) return;
-    _reloadHistory();
+    await _reloadHistory();
   }
 
   Future<void> _clearHistory() async {
-    await SearchHistoryStore.clear();
+    await getIt<SearchHistoryRepository>().clear();
     if (!mounted) return;
-    _reloadHistory();
+    await _reloadHistory();
   }
 
   Widget _stagger(Widget child, Interval interval) {
@@ -193,6 +198,10 @@ class _HomeScreenState extends State<HomeScreen>
                             )
                           : const SizedBox.shrink(),
                     ),
+
+                    // Latest from the channels the user follows — the only
+                    // "feed" in SafiTube, strictly user-controlled.
+                    if (!isFocused) const FollowedFeedSection(),
                   ],
                 ),
               ),

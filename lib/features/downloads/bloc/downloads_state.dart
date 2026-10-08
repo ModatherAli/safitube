@@ -1,6 +1,6 @@
 import 'package:equatable/equatable.dart';
 
-import '../data/models/download_item.dart';
+import '../../../domain/entities/download.dart';
 
 enum DownloadsStatus { initial, loading, loaded, error }
 
